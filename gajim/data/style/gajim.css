@@ -745,7 +745,10 @@ button.flat.link { padding: 0; border: 0; }
     transition: background-color 1s;
     background-color: alpha(@theme_selected_bg_color, 0.8);
 }
-
+.conversation-last-read-highlight {
+    border-bottom: 3px dotted rgb(137, 137, 137);
+    border-radius: 0px;
+}
 /* Row widgets ============================================================ */
 .conversation-subject-box,
 .conversation-call-box {

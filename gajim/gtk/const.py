@@ -72,6 +72,12 @@ MuteState._labels = {  # pyright: ignore
 
 
 @unique
+class MessageHighlightType(Enum):
+    SEARCH = "conversation-row-highlight"
+    LAST_READ = "conversation-last-read-highlight"
+
+
+@unique
 class Theme(IntEnum):
     NOT_DARK = 0
     DARK = 1

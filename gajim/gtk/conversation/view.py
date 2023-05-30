@@ -35,6 +35,7 @@ from gajim.common.storage.archive.models import Message
 from gajim.common.types import ChatContactT
 from gajim.common.util.datetime import get_start_of_day
 
+from gajim.gtk.const import MessageHighlightType
 from gajim.gtk.conversation.rows.base import BaseRow
 from gajim.gtk.conversation.rows.call import CallRow
 from gajim.gtk.conversation.rows.command_output import CommandOutputRow
@@ -666,7 +667,10 @@ class ConversationView(Gtk.ScrolledWindow):
         row.set_acknowledged(event.stanza_id)
         self._check_for_merge(row)
 
-    def scroll_to_message_and_highlight(self, pk: int) -> None:
+    def scroll_to_message(
+        self, pk: int, highlight_type: MessageHighlightType | None = None
+    ) -> None:
+
         highlight_row = None
         for row in cast(list[BaseRow], iterate_listbox_children(self._list_box)):
             if row.pk == pk:
@@ -689,13 +693,23 @@ class ConversationView(Gtk.ScrolledWindow):
             y_coord - (adjustment.get_page_size() - natural_size.height) / 2
         )
 
-        highlight_row.remove_css_class("conversation-row-highlight")
-        highlight_row.add_css_class("conversation-row-highlight")
+        if highlight_type is not None:
+            self._highlight_row(highlight_row, highlight_type)
 
-        GLib.timeout_add(1500, self._remove_highligh_class, highlight_row)
+    def _highlight_row(
+        self, highlight_row: BaseRow, highlight_type: MessageHighlightType
+    ) -> None:
+        highlight_row.remove_css_class(MessageHighlightType.SEARCH.value)
+        highlight_row.remove_css_class(MessageHighlightType.LAST_READ.value)
+
+        highlight_row.add_css_class(highlight_type.value)
+
+        if highlight_type == MessageHighlightType.SEARCH:
+            GLib.timeout_add(1500, self._remove_highligh_class, highlight_row)
 
     def _remove_highligh_class(self, highlight_row: BaseRow) -> None:
-        highlight_row.remove_css_class("conversation-row-highlight")
+        highlight_row.remove_css_class(MessageHighlightType.SEARCH.value)
+        highlight_row.remove_css_class(MessageHighlightType.LAST_READ.value)
 
     def scroll_to_end(self) -> None:
         self._scroll_to_pos_idle(self.get_vadjustment(), -1)

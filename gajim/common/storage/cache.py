@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 from typing import NamedTuple
 
+import datetime as dt
 import json
 import logging
 import sqlite3
@@ -23,10 +24,11 @@ from gajim.common.storage.base import Encoder
 from gajim.common.storage.base import json_decoder
 from gajim.common.storage.base import SqliteStorage
 from gajim.common.storage.base import timeit
+from gajim.common.types import CommonContactT
 
 ContactCacheDictT = dict[tuple[str, JID], dict[str, Any]]
 
-CURRENT_USER_VERSION = 10
+CURRENT_USER_VERSION = 11
 
 CACHE_SQL_STATEMENT = '''
     CREATE TABLE caps_cache (
@@ -48,6 +50,8 @@ CACHE_SQL_STATEMENT = '''
             account TEXT,
             jid TEXT,
             avatar TEXT,
+            last_read_pk INTEGER,
+            last_read_timestamp INTEGER,
             PRIMARY KEY (account, jid)
     );
     CREATE TABLE contact(
@@ -57,6 +61,8 @@ CACHE_SQL_STATEMENT = '''
             avatar_ts INTEGER,
             nickname TEXT,
             nickname_ts INTEGER,
+            last_read_pk INTEGER,
+            last_read_timestamp INTEGER,
             PRIMARY KEY (account, jid)
     );
     CREATE TABLE unread(
@@ -98,6 +104,7 @@ class CacheStorage(SqliteStorage):
         self._disco_info_cache: dict[JID, DiscoInfo] = {}
         self._muc_cache: ContactCacheDictT = defaultdict(dict)
         self._contact_cache: ContactCacheDictT = defaultdict(dict)
+        self._last_read_cache: dict[CommonContactT, tuple[int, dt.datetime]] = {}
 
     def init(self, **kwargs: Any) -> None:
         SqliteStorage.init(self,
@@ -131,7 +138,7 @@ class CacheStorage(SqliteStorage):
             self._reinit_storage()
             return
 
-        if user_version < 10:
+        if user_version < 11:
             self._reinit_storage()
             return
 
@@ -354,6 +361,52 @@ class CacheStorage(SqliteStorage):
         else:
             # TODO: Expire entries
             return value
+
+    @timeit
+    def get_last_read(self, contact: CommonContactT) -> tuple[int, dt.datetime] | None:
+        try:
+            pk, timestamp = self._last_read_cache[contact]
+        except KeyError:
+            chat_type = 'muc' if contact.is_groupchat else 'contact'
+            sql = f'''SELECT last_read_pk, last_read_timestamp
+                        FROM {chat_type}
+                        WHERE account = ? AND jid = ?'''
+            row = self._con.execute(sql, (contact.account, contact.jid)).fetchone()
+            if row is None:
+                return None
+
+            if row.last_read_pk is None or row.last_read_timestamp is None:
+                return None
+
+            pk = row.last_read_pk
+            timestamp = dt.datetime.fromtimestamp(row.last_read_timestamp, dt.UTC)
+            self._last_read_cache[contact] = pk, timestamp
+
+        return pk, timestamp
+
+    @timeit
+    def set_last_read(self,
+        contact: CommonContactT,
+        pk: int,
+        timestamp: dt.datetime
+    ) -> None:
+
+        self._last_read_cache[contact] = pk, timestamp
+
+        float_timestamp = dt.datetime.timestamp(timestamp)
+        chat_type = 'muc' if contact.is_groupchat else 'contact'
+        sql = f'''INSERT INTO {chat_type}
+                  (account, jid, last_read_pk, last_read_timestamp)
+                  VALUES (?, ?, ?, ?)'''
+        try:
+            self._con.execute(sql, (contact.account, contact.jid, pk, float_timestamp))
+        except sqlite3.IntegrityError:
+            sql = f'''UPDATE {chat_type}
+                      SET last_read_pk = ?, last_read_timestamp = ?
+                      WHERE account = ? AND jid = ?'''
+            self._con.execute(sql, (pk, float_timestamp, contact.account, contact.jid))
+
+        self._delayed_commit()
 
     @timeit
     def get_unread(self) -> list[UnreadTableRow]:
