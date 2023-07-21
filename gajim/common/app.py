@@ -127,6 +127,7 @@ _dependencies = {
     'FARSTREAM': False,
     'GST': False,
     'AV': False,
+    'AV_DTLS': False,
     'GEOCLUE': False,
     'UPNP': False,
     'GSOUND': False,
@@ -204,6 +205,10 @@ def detect_dependencies() -> None:
     try:
         if _dependencies['GST'] and _dependencies['FARSTREAM']:
             conference = Gst.ElementFactory.make('fsrtpconference', None)
+            if 'dtls' in { p.name for p in conference.props } and \
+               "GAJIM_NO_DTLS" not in os.environ and \
+               ("GAJIM_DTLS" not in os.environ or os.environ["GAJIM_DTLS"].lower() not in ("0", "false", "no")):
+                _dependencies['AV_DTLS'] = True
             conference.new_session(Farstream.MediaType.AUDIO)
             from gajim.gtk.gstreamer import create_gtk_widget
             gtk_widget = create_gtk_widget()
