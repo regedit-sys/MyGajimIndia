@@ -46,6 +46,7 @@ from gajim.common.file_props import FileProp
 from gajim.common.jingle_ft import JingleFileTransfer
 from gajim.common.jingle_rtp import JingleAudio
 from gajim.common.jingle_rtp import JingleVideo
+from gajim.common.jingle_rtp import JingleRTPMedia
 from gajim.common.jingle_session import JingleSession
 from gajim.common.jingle_session import JingleStates
 from gajim.common.jingle_transport import JingleTransportIBB
@@ -146,62 +147,38 @@ class Jingle(BaseModule):
             self.delete_jingle_session(sid)
         raise nbxmpp.NodeProcessed
 
-    def start_audio(self, jid: str) -> str:
-        audio_session = self.get_jingle_session(jid, media='audio')
-        if audio_session is not None:
-            return audio_session.sid
-        jingle = self.get_jingle_session(jid, media='video')
-        if jingle:
-            jingle.add_content('voice', JingleAudio(jingle))
+    def start_av(self, jid: str, try_contents: list[set[JingleRTPMedia]]):
+        for c in try_contents:
+            session, session_created = self.get_jingle_session(jid, media_many=c), False
+            if session is not None:
+                break
         else:
-            jingle = JingleSession(self._con, weinitiate=True, jid=jid)
-            self._sessions[jingle.sid] = jingle
-            jingle.add_content('voice', JingleAudio(jingle))
-            jingle.start_session()
-        return jingle.sid
+            session, session_created = JingleSession(self._con, weinitiate=True, jid=jid), True
+            self._sessions[session.sid] = session
+
+        # XXX: check if we can use session.state==ENDED instead of session_created
+        assert session_created == (session.state == JingleStates.ENDED)
+
+        for c in try_contents[0] - session.get_media():
+            content = {
+                'audio': JingleAudio,
+                'video': JingleVideo,
+            }[c](session=session)
+            session.add_content(c, content)
+
+        if session_created:
+            session.start_session()
+
+        return session.sid
+
+    def start_audio(self, jid: str) -> str:
+        return self.start_av(jid, [{'audio'}, {'video'}])
 
     def start_video(self, jid: str) -> str:
-        video_session = self.get_jingle_session(jid, media='video')
-        if video_session is not None:
-            return video_session.sid
-        jingle = self.get_jingle_session(jid, media='audio')
-        if jingle:
-            video = JingleVideo(jingle)
-            jingle.add_content('video', video)
-        else:
-            jingle = JingleSession(self._con, weinitiate=True, jid=jid)
-            self._sessions[jingle.sid] = jingle
-            video = JingleVideo(jingle)
-            jingle.add_content('video', video)
-            jingle.start_session()
-        return jingle.sid
+        return self.start_av(jid, [{'video'}, {'audio'}])
 
     def start_audio_video(self, jid: str) -> str:
-        video_session = self.get_jingle_session(jid, media='video')
-        if video_session is not None:
-            return video_session.sid
-
-        audio_session = self.get_jingle_session(jid, media='audio')
-        video_session = self.get_jingle_session(jid, media='video')
-        if audio_session and video_session:
-            return audio_session.sid
-        if audio_session:
-            video = JingleVideo(audio_session)
-            audio_session.add_content('video', video)
-            return audio_session.sid
-        if video_session:
-            audio = JingleAudio(video_session)
-            video_session.add_content('audio', audio)
-            return video_session.sid
-
-        jingle_session = JingleSession(self._con, weinitiate=True, jid=jid)
-        self._sessions[jingle_session.sid] = jingle_session
-        audio = JingleAudio(jingle_session)
-        video = JingleVideo(jingle_session)
-        jingle_session.add_content('audio', audio)
-        jingle_session.add_content('video', video)
-        jingle_session.start_session()
-        return jingle_session.sid
+        return self.start_av(jid, [{'audio', 'video'}, {'audio'}, {'video'}])
 
     def start_file_transfer(self,
                             jid: str,
@@ -298,16 +275,21 @@ class Jingle(BaseModule):
     def get_jingle_session(self,
                            jid: str,
                            sid: str | None = None,
-                           media: str | None = None
+                           media: str | None = None,
+                           *,
+                           media_many: set[str] | None = None,
                            ) -> JingleSession | None:
         if sid is not None:
-            if sid in self._sessions:
-                return self._sessions[sid]
-            return None
-        if media is not None:
+            return self._sessions.get(sid)
+        elif media is not None:
             if media not in ('audio', 'video', 'file'):
                 return None
             for session in self._sessions.values():
                 if session.peerjid == jid and session.get_content(media):
                     return session
-        return None
+        elif media_many is not None:
+            for session in self._sessions.values():
+                if session.peerjid == jid and session.get_media() == media_many:
+                    return session
+        else:
+            return None
