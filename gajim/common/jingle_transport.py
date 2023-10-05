@@ -515,8 +515,13 @@ class JingleTransportIBB(JingleTransport):
 
 
 class JingleTransportICEUDP(JingleTransport):
+    __slots__ = ['peer_fingerprint']
+
+    peer_fingerprint: JingleTlsFingerprint | None
+
     def __init__(self, node: nbxmpp.Node | None) -> None:
         JingleTransport.__init__(self, TransportType.ICEUDP)
+        self.peer_fingerprint = None
 
     def make_candidate(self, candidate) -> nbxmpp.Node:
         types = {
@@ -557,6 +562,14 @@ class JingleTransportICEUDP(JingleTransport):
         return transport
 
     def parse_transport_stanza(self, transport: nbxmpp.Node):
+        fingerprint = transport.getTag('fingerprint', namespace=Namespace.JINGLE_DTLS)
+        if fingerprint:
+            self.peer_fingerprint = JingleTlsFingerprint.from_fingerprint(
+                fpr=fingerprint.getData(),
+                hash=fingerprint.getAttr('hash'),
+                role=fingerprint.getAttr('setup'),
+            )
+
         for candidate in transport.iterTags('candidate'):
             foundation = str(candidate['foundation'])
             component_id = int(candidate['component'])
