@@ -515,12 +515,14 @@ class JingleTransportIBB(JingleTransport):
 
 
 class JingleTransportICEUDP(JingleTransport):
-    __slots__ = ['peer_fingerprint']
+    __slots__ = ['our_fingerprint', 'peer_fingerprint']
 
+    our_fingerprint: JingleTlsFingerprint | None
     peer_fingerprint: JingleTlsFingerprint | None
 
     def __init__(self, node: nbxmpp.Node | None) -> None:
         JingleTransport.__init__(self, TransportType.ICEUDP)
+        self.our_fingerprint = None
         self.peer_fingerprint = None
 
     def make_candidate(self, candidate) -> nbxmpp.Node:
@@ -555,6 +557,24 @@ class JingleTransportICEUDP(JingleTransport):
                        ) -> nbxmpp.Node:
         transport = JingleTransport.make_transport(self, candidates)
         transport.setNamespace(Namespace.JINGLE_ICE_UDP)
+
+        # NOTE: assume that if candidates is [], we are sending an error stanza.
+        #       Otherwise, we are sending something, either a full transport or
+        #       a transport-info, and thus send the fingerprint just to be sure.
+        #       Consequently, `candidates != []` is not the same as `candidates`
+        #       here!
+        if self.our_fingerprint and candidates != []:
+            fingerprint = nbxmpp.Node(
+                tag='fingerprint',
+                attrs={
+                    'hash': self.our_fingerprint.get_hash(),
+                    'setup': self.our_fingerprint.get_role(),
+                },
+                payload=self.our_fingerprint.get_hex(),
+            )
+            fingerprint.setNamespace(Namespace.JINGLE_DTLS)
+            transport.addChild(node=fingerprint)
+
         if self.candidates and self.candidates[0].username and \
                 self.candidates[0].password:
             transport.setAttr('ufrag', self.candidates[0].username)
