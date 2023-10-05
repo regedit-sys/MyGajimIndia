@@ -150,11 +150,10 @@ class JingleContent:
             self.negotiated = True
             self.session.content_negotiated(self.media)
 
-    def add_remote_candidates(self, candidates):
+    def on_remote_candidates(self):
         '''
-        Add a list of candidates to the list of remote candidates
+        Called when transport has new remote candidates
         '''
-        self.transport.remote_candidates = candidates
 
     def on_stanza(self,
                   stanza: nbxmpp.Node,
@@ -186,10 +185,9 @@ class JingleContent:
         '''
         Got a new transport candidate
         '''
-        candidates = self.transport.parse_transport_stanza(
-            content.getTag('transport'))
-        if candidates:
-            self.add_remote_candidates(candidates)
+        self.transport.parse_transport_stanza(content.getTag('transport'))
+        if self.transport.remote_candidates:
+            self.on_remote_candidates()
 
     def __content(self,
                   payload: list[nbxmpp.Node] | None = None

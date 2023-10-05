@@ -168,12 +168,11 @@ class JingleRTPContent(JingleContent):
                       'Error: %s', text, pipeline, err)
             raise JingleContentSetupException
 
-    def add_remote_candidates(self, candidates):
-        JingleContent.add_remote_candidates(self, candidates)
+    def on_remote_candidates(self):
         # FIXME: connectivity should not be established yet
         # Instead, it should be established after session-accept!
         if self.sent:
-            self.p2pstream.add_remote_candidates(candidates)
+            self.p2pstream.add_remote_candidates(self.transport.remote_candidates)
 
     def batch_dtmf(self, events: list[str]) -> None:
         '''

@@ -76,7 +76,7 @@ class JingleTransport:
 
     type_: TransportType
     candidates: list[dict[str, Any]]
-    remote_candidates: list[dict[str, Any]]
+    remote_candidates: list[Any]
 
     connection: Client | None
     file_props: FileProp | None
@@ -117,11 +117,10 @@ class JingleTransport:
         transport = nbxmpp.Node('transport', payload=candidates)
         return transport
 
-    def parse_transport_stanza(self, transport: nbxmpp.Node) -> list[Any]:
+    def parse_transport_stanza(self, transport: nbxmpp.Node):
         '''
         Return the list of transport candidates from a transport stanza
         '''
-        return []
 
     def set_connection(self, conn: Client) -> None:
         self.connection = conn
@@ -490,10 +489,7 @@ class JingleTransportICEUDP(JingleTransport):
             transport.setAttr('pwd', self.candidates[0].password)
         return transport
 
-    def parse_transport_stanza(self,
-                               transport: nbxmpp.Node
-                               ) -> list[Farstream.Candidate]:
-        candidates: list[Farstream.Candidate] = []
+    def parse_transport_stanza(self, transport: nbxmpp.Node):
         for candidate in transport.iterTags('candidate'):
             foundation = str(candidate['foundation'])
             component_id = int(candidate['component'])
@@ -529,9 +525,7 @@ class JingleTransportICEUDP(JingleTransport):
                                                 proto, priority, type_,
                                                 username, password, ttl)
 
-            candidates.append(cand)
-        self.remote_candidates.extend(candidates)
-        return candidates
+            self.remote_candidates.append(cand)
 
 
 transports[Namespace.JINGLE_ICE_UDP] = lambda _: JingleTransportICEUDP
