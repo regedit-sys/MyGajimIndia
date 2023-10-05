@@ -22,9 +22,11 @@ from typing import Any
 from typing import Callable
 from typing import TypeAlias
 
+import enum
 import logging
 import socket
 import uuid
+from enum import Enum
 from enum import IntEnum
 from enum import unique
 
@@ -41,6 +43,8 @@ from gajim.common import app
 from gajim.common.client import Client
 from gajim.common.file_props import FileProp
 from gajim.common.jingle_content import JingleContent
+from gajim.common.helpers import TlsFingerprint
+from gajim.common.helpers import TlsFingerprintHash
 
 log = logging.getLogger('gajim.c.jingle_transport')
 
@@ -64,6 +68,53 @@ class TransportType(IntEnum):
     ICEUDP = 1
     SOCKS5 = 2
     IBB = 3
+
+
+@unique
+class JingleTlsRole(Enum):
+    '''
+    Possible values for the setup attribute of a fingerprint element
+    '''
+    ActPass = enum.auto()
+    Active = enum.auto()
+    Passive = enum.auto()
+
+
+_JINGLE_TLS_ROLE = [
+    ("active", JingleTlsRole.Active),
+    ("actpass", JingleTlsRole.ActPass),
+    ("passive", JingleTlsRole.Passive),
+]
+JINGLE_TLS_ROLE_FROM_STR = { k: v for k, v in _JINGLE_TLS_ROLE }
+JINGLE_TLS_ROLE_TO_STR = { v: k for k, v in _JINGLE_TLS_ROLE }
+
+_JINGLE_TLS_HASH = [
+    ("sha-256", TlsFingerprintHash.SHA256),
+]
+JINGLE_TLS_HASH_FROM_STR = { k: v for k, v in _JINGLE_TLS_HASH }
+JINGLE_TLS_HASH_TO_STR = { v: k for k, v in _JINGLE_TLS_HASH }
+
+
+class JingleTlsFingerprint(TlsFingerprint):
+    role: JingleTlsRole
+
+    def __init__(self, fpr: bytes, hash: TlsFingerprintHash, role: JingleTlsRole):
+        super().__init__(fpr=fpr, hash=hash)
+        self.role = role
+
+    def get_hash(self) -> str:
+        return JINGLE_TLS_HASH_TO_STR[self.hash]
+
+    def get_role(self) -> str:
+        return JINGLE_TLS_ROLE_TO_STR[self.role]
+
+    @classmethod
+    def from_fingerprint(cls, fpr: str, hash: str, role: str) -> JingleTlsFingerprint:
+        return cls(
+            fpr=TlsFingerprint._parse_hex(fpr),
+            hash=JINGLE_TLS_HASH_FROM_STR[hash],
+            role=JINGLE_TLS_ROLE_FROM_STR[role],
+        )
 
 
 class JingleTransport:
