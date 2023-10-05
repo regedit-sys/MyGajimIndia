@@ -34,6 +34,7 @@ from collections.abc import Callable
 from collections.abc import Iterator
 from datetime import datetime
 
+import attrs
 import nbxmpp
 from gi.repository import GLib
 from nbxmpp.namespaces import Namespace
@@ -61,6 +62,11 @@ log = logging.getLogger('gajim.c.jingle_rtp')
 JingleRTPMedia: TypeAlias = Literal['audio', 'video']
 
 
+@attrs.define(kw_only=True)
+class JingleRTPOptions:
+    pass
+
+
 class JingleRTPContent(JingleContent):
     farstream_media: Farstream.MediaType
     pipeline: Gst.Pipeline | None
@@ -74,12 +80,15 @@ class JingleRTPContent(JingleContent):
     p2psession: Farstream.Session | None
     p2pstream: Farstream.Stream | None
 
+    options: JingleRTPOptions
+
     available_gst_plugins: list[str]
 
     def __init__(self,
                  session: JingleSession,
                  media: str,
-                 transport: JingleTransport | None = None
+                 transport: JingleTransport | None = None,
+                 options: JingleRTPOptions | None = None,
                  ) -> None:
         if transport is None:
             transport = JingleTransportICEUDP(None)
@@ -103,6 +112,8 @@ class JingleRTPContent(JingleContent):
         self.funnel = None
         self.p2psession = None
         self.p2pstream = None
+
+        self.options = options
 
         self.available_gst_plugins: list[str] = []
 
@@ -549,9 +560,10 @@ class JingleAudio(JingleRTPContent):
 
     def __init__(self,
                  session: JingleSession,
-                 transport: JingleTransport | None = None
+                 transport: JingleTransport | None = None,
+                 options: JingleRTPOptions | None = None,
                  ) -> None:
-        JingleRTPContent.__init__(self, session, 'audio', transport)
+        JingleRTPContent.__init__(self, session, 'audio', transport, options)
 
     def set_mic_volume(self, vol: float) -> None:
         '''
@@ -693,9 +705,10 @@ class JingleVideo(JingleRTPContent):
 
     def __init__(self,
                  session: JingleSession,
-                 transport: JingleTransport | None = None
+                 transport: JingleTransport | None = None,
+                 options: JingleRTPOptions | None = None,
                  ) -> None:
-        JingleRTPContent.__init__(self, session, 'video', transport)
+        JingleRTPContent.__init__(self, session, 'video', transport, options)
 
     def setup_stream(self) -> None:
         # TODO: Everything is not working properly:
