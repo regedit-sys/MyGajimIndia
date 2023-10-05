@@ -58,6 +58,7 @@ from gajim.common.jingle_transport import JingleTransportIBB
 
 if TYPE_CHECKING:
     from gajim.common.jingle_transport import JingleTransport
+    from gajim.common.modules.jingle import Jingle
 
 
 log = logging.getLogger('app.c.jingle_session')
@@ -657,8 +658,10 @@ class JingleSession:
         # If we are not receiving a file
         # Check if there's already a session with this user:
         if contents[0].media != 'file':
-            jingle_module = self.connection.get_module('Jingle')
-            for session in jingle_module.get_jingle_sessions(self.peerjid):
+            jingle_module: Jingle = self.connection.get_module('Jingle')
+            for session in (s for s
+                            in jingle_module.get_jingle_sessions(self.peerjid)
+                            if 'file' not in { c.media for c in s.contents.values() }):
                 if session is not self:
                     reason = nbxmpp.Node('reason')
                     alternative_session = reason.setTag('alternative-session')
@@ -792,26 +795,27 @@ class JingleSession:
         contents_rejected: list[tuple[str, str]] = []
         reasons: set[str] = set()
         for element in jingle.iterTags('content'):
-            transport = get_jingle_transport(element.getTag('transport'))
-            if transport:
-                transport.ourjid = self.ourjid
+            transport_type = get_jingle_transport(element.getTag('transport'))
             content_type = get_jingle_content(element.getTag('description'))
-            if content_type:
-                try:
-                    if transport:
-                        content = content_type(self, transport=transport)
-                        self.add_content(element['name'],
-                                         content,
-                                         'peer')
-                        contents.append(content)
-                    else:
-                        reasons.add('unsupported-transports')
-                        contents_rejected.append((element['name'], 'peer'))
-                except JingleContentSetupException:
-                    reasons.add('failed-application')
-            else:
+
+            if not content_type:
                 contents_rejected.append((element['name'], 'peer'))
                 reasons.add('unsupported-applications')
+            elif not transport_type:
+                reasons.add('unsupported-transports')
+                contents_rejected.append((element['name'], 'peer'))
+            else:
+                try:
+                    transport = transport_type(element.getTag('transport'))
+                    transport.ourjid = self.ourjid
+
+                    content = content_type(self, transport=transport)
+                    self.add_content(element['name'],
+                                     content,
+                                     'peer')
+                    contents.append(content)
+                except JingleContentSetupException:
+                    reasons.add('failed-application')
         failure_reason = None
         # Store the first reason of failure
         for reason in ('failed-application', 'unsupported-transports',

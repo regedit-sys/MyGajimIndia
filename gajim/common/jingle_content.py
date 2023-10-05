@@ -34,10 +34,10 @@ if TYPE_CHECKING:
     from gajim.common.jingle_transport import JingleTransport
 
 
-contents: dict[str, Any] = {}
+contents: dict[str, Callable[[nbxmpp.Node], type[JingleContent]]] = {}
 
 
-def get_jingle_content(node: nbxmpp.Node):
+def get_jingle_content(node: nbxmpp.Node) -> type[JingleContent]:
     namespace = node.getNamespace()
     if namespace in contents:
         return contents[namespace](node)

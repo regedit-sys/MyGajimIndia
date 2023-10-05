@@ -64,7 +64,8 @@ class JingleRTPContent(JingleContent):
         self._dtmf_running = False
         self.farstream_media = {
             'audio': Farstream.MediaType.AUDIO,
-            'video': Farstream.MediaType.VIDEO}[media]
+            'video': Farstream.MediaType.VIDEO
+        }[media]
 
         self.pipeline: Gst.Pipeline | None = None
         self.src_bin: Gst.Bin | None = None
@@ -582,11 +583,11 @@ class JingleVideo(JingleRTPContent):
         return Gst.parse_bin_from_description(pipeline, True)
 
 
-def get_content(desc):
-    if desc['media'] == 'audio':
-        return JingleAudio
-    if desc['media'] == 'video':
-        return JingleVideo
+def get_content(desc: nbxmpp.Node) -> type[JingleContent]:
+    return {
+        'audio': JingleAudio,
+        'video': JingleVideo,
+    }.get(desc['media'])
 
 
 contents[Namespace.JINGLE_RTP] = get_content

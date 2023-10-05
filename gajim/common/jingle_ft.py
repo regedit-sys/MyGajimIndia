@@ -538,7 +538,7 @@ class JingleFileTransfer(JingleContent):
             self.__state_changed(State.TRANSFERRING)
 
 
-def get_content(desc) -> JingleFileTransfer:
+def get_content(_: nbxmpp.Node) -> type[JingleFileTransfer]:
     return JingleFileTransfer
 
 

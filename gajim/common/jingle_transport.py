@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Callable
+from typing import TypeAlias
 
 import logging
 import socket
@@ -42,10 +44,13 @@ from gajim.common.jingle_content import JingleContent
 
 log = logging.getLogger('gajim.c.jingle_transport')
 
-transports: dict[str, Any] = {}
+# we need this because JingleTransport impls have different __init__() signature than the base class
+JingleTransportDerived: TypeAlias = 'JingleTransportIBB|JingleTransportICEUDP|JingleTransportSocks5'
+
+transports: dict[str, Callable[[nbxmpp.Node], type[JingleTransportDerived]]] = {}
 
 
-def get_jingle_transport(node: nbxmpp.Node):
+def get_jingle_transport(node: nbxmpp.Node) -> type[JingleTransportDerived]:
     namespace = node.getNamespace()
     if namespace in transports:
         return transports[namespace](node)
@@ -520,6 +525,6 @@ class JingleTransportICEUDP(JingleTransport):
         return candidates
 
 
-transports[Namespace.JINGLE_ICE_UDP] = JingleTransportICEUDP
-transports[Namespace.JINGLE_BYTESTREAM] = JingleTransportSocks5
-transports[Namespace.JINGLE_IBB] = JingleTransportIBB
+transports[Namespace.JINGLE_ICE_UDP] = lambda _: JingleTransportICEUDP
+transports[Namespace.JINGLE_BYTESTREAM] = lambda _: JingleTransportSocks5
+transports[Namespace.JINGLE_IBB] = lambda _: JingleTransportIBB

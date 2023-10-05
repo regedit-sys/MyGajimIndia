@@ -111,32 +111,34 @@ class Jingle(BaseModule):
         except helpers.InvalidFormat:
             logger.warning('Invalid JID: %s, ignoring it', stanza.getFrom())
             return
+
         id_ = stanza.getID()
         if (jid, id_) in self.__iq_responses:
             self.__iq_responses[(jid, id_)].on_stanza(stanza)
             del self.__iq_responses[(jid, id_)]
             raise nbxmpp.NodeProcessed
-        jingle = stanza.getTag('jingle')
+
         # a jingle element is not necessary in iq-result stanza
         # don't check for that
-        if jingle:
-            sid = jingle.getAttr('sid')
-        else:
-            sid = None
+        jingle = stanza.getTag('jingle')
+        if not jingle:
             for sesn in self._sessions.values():
                 if id_ in sesn.iq_ids:
                     sesn.on_stanza(stanza)
             return
 
-        # do we need to create a new jingle object
+        # do we need to create a new session
+        sid = jingle.getAttr('sid')
         if sid not in self._sessions:
             # TODO: tie-breaking and other things...
-            newjingle = JingleSession(self._con, weinitiate=False, jid=jid,
-                                      iq_id=id_, sid=sid)
-            self._sessions[sid] = newjingle
-        # we already have such session in dispatcher...
+            session = JingleSession(self._con, weinitiate=False, jid=jid,
+                                    iq_id=id_, sid=sid)
+            self._sessions[sid] = session
+
+        # session always exists by this point
         self._sessions[sid].collect_iq_id(id_)
         self._sessions[sid].on_stanza(stanza)
+
         # Delete invalid/unneeded sessions
         if (sid in self._sessions and
                 self._sessions[sid].state == JingleStates.ENDED):
