@@ -93,10 +93,6 @@ class JingleTransport:
         self.ourjid = None
         self.sid = None
 
-    def _iter_candidates(self):
-        for candidate in self.candidates:
-            yield self.make_candidate(candidate)
-
     def make_candidate(self, candidate: dict[str, Any]) -> Any:
         '''
         Build a candidate stanza for the given candidate
@@ -109,12 +105,15 @@ class JingleTransport:
         Build a transport stanza with the given candidates (or self.candidates
         if candidates is None)
         '''
-        if not candidates:
-            candidates = list(self._iter_candidates())
-        else:
-            candidates = (self.make_candidate(candidate) for candidate
-                          in candidates)
-        transport = nbxmpp.Node('transport', payload=candidates)
+        payload = []
+
+        payload.extend(
+            self.make_candidate(c)
+            for c
+            in (candidates if candidates is not None else self.candidates)
+        )
+
+        transport = nbxmpp.Node('transport', payload=payload)
         return transport
 
     def parse_transport_stanza(self, transport: nbxmpp.Node):
@@ -166,13 +165,12 @@ class JingleTransportSocks5(JingleTransport):
 
     def make_transport(self,
                        candidates: list[dict[str, Any]] | None = None,
-                       add_candidates: bool = True
                        ) -> nbxmpp.Node:
-        if add_candidates:
+        if candidates is None:
             self._add_local_ips_as_candidates()
             self._add_additional_candidates()
             self._add_proxy_candidates()
-            transport = JingleTransport.make_transport(self, candidates)
+            transport = JingleTransport.make_transport(self, self.candidates)
         else:
             transport = nbxmpp.Node('transport')
         transport.setNamespace(Namespace.JINGLE_BYTESTREAM)
@@ -439,7 +437,9 @@ class JingleTransportIBB(JingleTransport):
         if node and node.getAttr('sid'):
             self.sid = node.getAttr('sid')
 
-    def make_transport(self) -> nbxmpp.Node:
+    def make_transport(self,
+                       candidates: list[dict[str, Any]] | None = None
+                       ) -> nbxmpp.Node:
         transport = nbxmpp.Node('transport')
         transport.setNamespace(Namespace.JINGLE_IBB)
         transport.setAttr('block-size', self.block_sz)
