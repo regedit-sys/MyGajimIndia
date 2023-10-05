@@ -29,6 +29,7 @@ from __future__ import annotations
 
 from typing import Any
 from typing import TYPE_CHECKING
+from typing import TypeAlias
 
 import enum
 import collections
@@ -1516,6 +1517,9 @@ class TlsCredentials:
             .sign(key, hashes.SHA256())
         )
         return cls(key, cert)
+
+
+TlsCertificate: TypeAlias = x509.Certificate
 
 
 def get_custom_host(
