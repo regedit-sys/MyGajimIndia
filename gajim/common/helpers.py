@@ -30,6 +30,7 @@ from __future__ import annotations
 from typing import Any
 from typing import TYPE_CHECKING
 
+import enum
 import collections
 import copy
 import functools
@@ -52,6 +53,7 @@ from collections import defaultdict
 from collections.abc import Callable
 from datetime import datetime
 from datetime import timedelta
+from datetime import timezone
 from functools import wraps
 from pathlib import Path
 from string import Template
@@ -62,6 +64,8 @@ import precis_i18n.codec  # noqa: F401
 import qrcode
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import rsa
 from gi.repository import GdkPixbuf
 from gi.repository import Gio
 from gi.repository import GLib
@@ -1454,6 +1458,64 @@ def get_x509_cert_from_gio_cert(cert: Gio.TlsCertificate) -> x509.Certificate:
     glib_bytes = GLib.ByteArray.free_to_bytes(cert.props.certificate)
     return x509.load_der_x509_certificate(
         glib_bytes.get_data(), default_backend())
+
+
+class TlsFingerprintHash(enum.Enum):
+    SHA256 = enum.auto()
+
+
+class TlsFingerprint:
+    fpr: bytes
+    hash: TlsFingerprintHash
+
+    def __init__(self, *, fpr: bytes, hash: TlsFingerprintHash):
+        self.fpr = fpr
+        self.hash = hash
+
+    def get_hex(self) -> str:
+        return self.fpr.hex(':', 1)
+
+    @staticmethod
+    def _parse_hex(fpr: str) -> bytes:
+        stripped = fpr.lower().replace(':', '')
+        if not set(stripped) <= set("0123456789abcdef"):
+            raise RuntimeError(f'Invalid fingerprint: {fpr}')
+        return bytes.fromhex(stripped)
+
+    @classmethod
+    def from_hex(cls, fpr: str, hash: TlsFingerprintHash) -> TlsFingerprint:
+        return cls(
+            fpr=TlsFingerprint._parse_hex(fpr),
+            hash=hash,
+        )
+
+
+class TlsCredentials:
+    key: rsa.RSAPrivateKey
+    cert: x509.Certificate
+
+    def __init__(self, key, cert):
+        self.key = key
+        self.cert = cert
+
+    @classmethod
+    def generate(cls, key_size: int = 2048) -> TlsCredentials:
+        key = rsa.generate_private_key(
+            public_exponent=65537,
+            key_size=key_size,
+        )
+        issuer = subject = x509.Name([])
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(timezone.utc))
+            .not_valid_after(datetime.now(timezone.utc) + timedelta(days=1))
+            .sign(key, hashes.SHA256())
+        )
+        return cls(key, cert)
 
 
 def get_custom_host(
