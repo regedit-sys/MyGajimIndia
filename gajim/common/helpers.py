@@ -1499,6 +1499,12 @@ class TlsCredentials:
         self.key = key
         self.cert = cert
 
+    def fingerprint(self) -> TlsFingerprint:
+        return TlsFingerprint(
+            fpr=self.cert.fingerprint(hashes.SHA256()),
+            hash=TlsFingerprintHash.SHA256,
+        )
+
     @classmethod
     def generate(cls, key_size: int = 2048) -> TlsCredentials:
         key = rsa.generate_private_key(
