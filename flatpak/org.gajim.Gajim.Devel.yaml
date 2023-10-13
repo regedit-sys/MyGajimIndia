@@ -368,7 +368,8 @@ modules:
       - chmod 755 /app/bin/gajim-devel
     sources:
       - type: git
-        url: https://dev.gajim.org/gajim/gajim.git
+        url: https://dev.gajim.org/intelfx/gajim.git
+        branch: work/dtls-srtp
       - type: file
         path: app-overrides.json
       - type: shell
