@@ -102,6 +102,12 @@ class JingleTlsFingerprint(TlsFingerprint):
         super().__init__(fpr=fpr, hash=hash)
         self.role = role
 
+    def __str__(self):
+        return ' '.join((
+            f'a=fingerprint:{self.get_hash()} {self.get_hex()}',
+            f'a=setup:{self.get_role()}',
+        ))
+
     def get_hash(self) -> str:
         return JINGLE_TLS_HASH_TO_STR[self.hash]
 
