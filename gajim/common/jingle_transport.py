@@ -122,6 +122,16 @@ class JingleTlsFingerprint(TlsFingerprint):
             role=JINGLE_TLS_ROLE_FROM_STR[role],
         )
 
+    @classmethod
+    def from_obj(cls, obj: TlsFingerprint, role: JingleTlsRole) -> JingleTlsFingerprint:
+        # TODO: this is kind of dirty
+        #       find a way to construct JingleTlsFingerprint directly from TlsCredentials
+        return cls(
+            fpr=obj.fpr,
+            hash=obj.hash,
+            role=role,
+        )
+
 
 class JingleTransport:
     '''
