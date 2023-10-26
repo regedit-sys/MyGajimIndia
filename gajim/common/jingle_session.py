@@ -311,7 +311,7 @@ class JingleSession:
         content.creator = creator
         content.name = name
         self.contents[(creator, name)] = content
-        if (creator == 'initiator') == self.weinitiate:
+        if content.wecreated():
             # The content is from us, accept it
             content.accepted = True
 
@@ -361,8 +361,7 @@ class JingleSession:
             # We can either send a session-accept or a content-add
             if self.is_ready() and not self.weinitiate:
                 self.__session_accept()
-            elif (content and
-                  (content.creator == 'initiator') == self.weinitiate):
+            elif content and content.wecreated():
                 self.__content_add(content)
             elif content and self.weinitiate:
                 self.__content_accept(content)
@@ -371,10 +370,8 @@ class JingleSession:
             # we are sending a file we can only use session_initiate.
             if not content:
                 return
-            is_initiator = content.creator == 'initiator'
-            we_created_content = is_initiator == self.weinitiate
             assert content.media != 'file'
-            if we_created_content:
+            if content.wecreated():
                 # We initiated this content. It's a pending content-add.
                 self.__content_add(content)
             else:

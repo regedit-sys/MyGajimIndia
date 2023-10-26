@@ -134,6 +134,10 @@ class JingleContent:
             'session-terminate-sent': [],
         }
 
+    def wecreated(self) -> bool:
+        assert self.creator is not None
+        return (self.creator == 'initiator') == self.session.weinitiate
+
     def is_ready(self) -> bool:
         return self.accepted and not self.sent
 
