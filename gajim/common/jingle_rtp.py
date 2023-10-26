@@ -134,6 +134,10 @@ class JingleRTPContent(JingleContent):
             in Gst.Registry.get().get_plugin_list()
         ]
 
+        if self.options is None:
+            # FIXME this is ugly, breaks layering
+            self.options = self.session.connection.get_module('Jingle').get_av_options(self.session.peerjid)
+
         self.setup_stream()
 
     def _setup_stream(self,
