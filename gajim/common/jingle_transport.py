@@ -74,15 +74,24 @@ class JingleTransport:
     __slots__ = ['type_', 'candidates', 'remote_candidates', 'connection',
                  'file_props', 'ourjid', 'sid']
 
+    type_: TransportType
+    candidates: list[dict[str, Any]]
+    remote_candidates: list[dict[str, Any]]
+
+    connection: Client | None
+    file_props: FileProp | None
+    ourjid: str | None
+    sid: str | None
+
     def __init__(self, type_: TransportType) -> None:
         self.type_ = type_
-        self.candidates: list[dict[str, Any]] = []
-        self.remote_candidates: list[dict[str, Any]] = []
+        self.candidates = []
+        self.remote_candidates = []
 
-        self.connection: Client | None = None
-        self.file_props: FileProp | None = None
-        self.ourjid: str | None = None
-        self.sid: str | None = None
+        self.connection = None
+        self.file_props = None
+        self.ourjid = None
+        self.sid = None
 
     def _iter_candidates(self):
         for candidate in self.candidates:
@@ -134,11 +143,12 @@ class JingleTransportSocks5(JingleTransport):
     Socks5 transport in jingle scenario
     Note: Don't forget to call set_file_props after initialization
     '''
+
+    remote_candidates: list[dict[str, Any]]
+
     def __init__(self, node: nbxmpp.Node | None = None) -> None:
         JingleTransport.__init__(self, TransportType.SOCKS5)
-        self.connection = None
-        self.remote_candidates: list[dict[str, Any]] = []
-        self.sid: str | None = None
+
         if node and node.getAttr('sid'):
             self.sid = node.getAttr('sid')
 
@@ -413,6 +423,7 @@ class JingleTransportSocks5(JingleTransport):
 
 
 class JingleTransportIBB(JingleTransport):
+    block_sz: str
 
     def __init__(self,
                  node: nbxmpp.Node | None = None,
@@ -426,8 +437,6 @@ class JingleTransportIBB(JingleTransport):
         else:
             self.block_sz = '4096'
 
-        self.connection = None
-        self.sid: str | None = None
         if node and node.getAttr('sid'):
             self.sid = node.getAttr('sid')
 

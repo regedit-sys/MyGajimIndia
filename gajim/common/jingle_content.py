@@ -54,6 +54,24 @@ class JingleContent:
     An abstraction of content in Jingle sessions
     '''
 
+    session: JingleSession
+    transport: JingleTransport
+    creator: str | None
+    name: str | None
+    accepted: bool
+    sent: bool
+    negotiated: bool
+    media: str | None
+    senders: str
+
+    allow_sending: bool
+    file_props: FileProp | None
+
+    callbacks: dict[
+        str,
+        list[Callable[[nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str], None]]
+    ]
+
     def __init__(self,
                  session: JingleSession,
                  transport: JingleTransport | None,
@@ -65,13 +83,13 @@ class JingleContent:
         # will be filled by JingleSession.add_content()
         # don't uncomment these lines, we will catch more buggy code then
         # (a JingleContent not added to session shouldn't send anything)
-        self.creator: str | None = None
-        self.name: str | None = None
+        self.creator = None
+        self.name = None
         self.accepted = False
         self.sent = False
         self.negotiated = False
 
-        self.media: str | None = None
+        self.media = None
 
         self.senders = senders
         if self.senders is None:
@@ -81,11 +99,9 @@ class JingleContent:
         self.allow_sending = True
 
         # These were found by the Politie
-        self.file_props: FileProp | None = None
+        self.file_props = None
 
-        self.callbacks: dict[str, list[Callable[
-            [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
-            None]]] = {
+        self.callbacks = {
             # these are called when *we* get stanzas
             'content-accept': [self.__on_transport_info,
                                self.__on_content_accept],

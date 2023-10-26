@@ -52,6 +52,20 @@ log = logging.getLogger('gajim.c.jingle_rtp')
 
 
 class JingleRTPContent(JingleContent):
+    farstream_media: Farstream.MediaType
+    pipeline: Gst.Pipeline | None
+    src_bin: Gst.Bin | None
+    sink: Gst.Element | None
+    stream_failed_once: bool
+    candidates_ready: bool
+
+    conference: Farstream.Conference | None
+    funnel: Gst.Element | None
+    p2psession: Farstream.Session | None
+    p2pstream: Farstream.Stream | None
+
+    available_gst_plugins: list[str]
+
     def __init__(self,
                  session: JingleSession,
                  media: str,
@@ -67,17 +81,18 @@ class JingleRTPContent(JingleContent):
             'video': Farstream.MediaType.VIDEO
         }[media]
 
-        self.pipeline: Gst.Pipeline | None = None
-        self.src_bin: Gst.Bin | None = None
+        self.pipeline = None
+        self.src_bin = None
+        self.sink = None
         self.stream_failed_once = False
 
         self.candidates_ready = False  # True when local candidates are prepared
 
         # TODO
-        self.conference: Farstream.Conference | None = None
-        self.funnel: Gst.Element | None = None
-        self.p2psession: Farstream.Session | None = None
-        self.p2pstream: Farstream.Stream | None = None
+        self.conference = None
+        self.funnel = None
+        self.p2psession = None
+        self.p2pstream = None
 
         self.available_gst_plugins: list[str] = []
         gst_plugin_registry = Gst.Registry.get()
@@ -496,12 +511,12 @@ class JingleAudio(JingleRTPContent):
 
 
 class JingleVideo(JingleRTPContent):
+
     def __init__(self,
                  session: JingleSession,
                  transport: JingleTransport | None = None
                  ) -> None:
         JingleRTPContent.__init__(self, session, 'video', transport)
-        self.sink = None
         self.setup_stream()
 
     def setup_stream(self) -> None:
