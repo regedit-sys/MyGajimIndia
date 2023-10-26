@@ -209,7 +209,6 @@ class Jingle(BaseModule):
                             request: bool = False
                             ) -> str | None:
         logger.info('start file transfer with file: %s', file_props)
-        contact = self._con.get_module('Contacts').get_contact(jid)
         jingle = JingleSession(self._con,
                                weinitiate=True,
                                jid=jid,
@@ -218,6 +217,9 @@ class Jingle(BaseModule):
         jingle.session_type_ft = True
         self._sessions[jingle.sid] = jingle
         file_props.sid = jingle.sid
+
+        contact = self._con.get_module('Contacts').get_contact(jid)
+        file_props.algo = self.__hash_support(contact)
 
         if contact.supports(Namespace.JINGLE_BYTESTREAM):
             transport = JingleTransportSocks5()
@@ -235,8 +237,6 @@ class Jingle(BaseModule):
                                       transport=transport,
                                       file_props=file_props,
                                       senders=senders)
-        file_props.transport_sid = transport.sid
-        file_props.algo = self.__hash_support(contact)
         jingle.add_content('file' + helpers.get_random_string(), transfer)
         jingle.start_session()
         return transfer.transport.sid
