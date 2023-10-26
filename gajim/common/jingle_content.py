@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Callable
+from typing import Literal
 from typing import TYPE_CHECKING
 
 from collections.abc import Callable
@@ -56,7 +58,7 @@ class JingleContent:
 
     session: JingleSession
     transport: JingleTransport
-    creator: str | None
+    creator: Literal['initiator', 'responder'] | None
     name: str | None
     accepted: bool
     sent: bool
