@@ -77,7 +77,7 @@ class JingleContent:
     def __init__(self,
                  session: JingleSession,
                  transport: JingleTransport | None,
-                 senders: str | None
+                 senders: str | None = None,
                  ) -> None:
 
         self.session = session
