@@ -47,6 +47,7 @@ from gajim.common.jingle_ft import JingleFileTransfer
 from gajim.common.jingle_rtp import JingleAudio
 from gajim.common.jingle_rtp import JingleVideo
 from gajim.common.jingle_rtp import JingleRTPMedia
+from gajim.common.jingle_rtp import JingleRTPOptions
 from gajim.common.jingle_session import JingleSession
 from gajim.common.jingle_session import JingleSessionKind
 from gajim.common.jingle_session import JingleStates
@@ -161,12 +162,15 @@ class Jingle(BaseModule):
         self.collect_jingle_session(sid)
         raise nbxmpp.NodeProcessed
 
+    def get_av_options(self, *, jid: str) -> JingleRTPOptions:
+        return JingleRTPOptions()
+
     def upgrade_av(self, *, session: JingleSession, media: set[JingleRTPMedia]):
         for c in media - session.get_media():
             content = {
                 'audio': JingleAudio,
                 'video': JingleVideo,
-            }[c](session=session)
+            }[c](session=session, options=self.get_av_options(jid=session.peerjid))
             session.add_content(c, content)
 
     def start_av(self, *, jid: str, media: set[JingleRTPMedia]):
