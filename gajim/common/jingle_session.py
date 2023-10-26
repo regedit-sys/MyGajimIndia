@@ -373,8 +373,7 @@ class JingleSession:
                 return
             is_initiator = content.creator == 'initiator'
             we_created_content = is_initiator == self.weinitiate
-            if we_created_content and content.media == 'file':
-                self.__session_initiate()
+            assert content.media != 'file'
             if we_created_content:
                 # We initiated this content. It's a pending content-add.
                 self.__content_add(content)
