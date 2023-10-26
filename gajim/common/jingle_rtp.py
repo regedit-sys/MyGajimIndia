@@ -152,6 +152,12 @@ class JingleRTPContent(JingleContent):
 
         self.setup_stream()
 
+    def dtls_role(self) -> JingleTlsRole:
+        if self.wecreated():
+            return JingleTlsRole.ActPass
+        else:
+            return JingleTlsRole.Active
+
     def setup_dtls(self):
         assert not self.negotiated
 
@@ -166,7 +172,7 @@ class JingleRTPContent(JingleContent):
             self.our_tls = TlsCredentials.generate()
             self.transport.our_fingerprint = JingleTlsFingerprint.from_obj(
                 self.our_tls.fingerprint(),
-                JingleTlsRole.ActPass,  # FIXME pick role
+                self.dtls_role(),
             )
 
     def _setup_stream(self,
