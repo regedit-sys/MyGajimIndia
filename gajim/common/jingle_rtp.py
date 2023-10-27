@@ -279,6 +279,8 @@ class JingleRTPContent(JingleContent):
         if self.sent:
             self.p2pstream.add_remote_candidates(self.transport.remote_candidates)
             self.transport.remote_candidates = []
+        if not self.negotiated and isinstance(self.transport, JingleTransportICEUDP) and self.transport.peer_fingerprint:
+            self.setup_dtls()
 
     def batch_dtmf(self, events: list[str]) -> None:
         '''
