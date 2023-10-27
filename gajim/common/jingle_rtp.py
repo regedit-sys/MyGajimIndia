@@ -520,6 +520,17 @@ class JingleAudio(JingleRTPContent):
         # The following is needed for farstream to process ICE requests:
         self.pipeline.set_state(Gst.State.PLAYING)
 
+    @staticmethod
+    def get_fallback_src() -> Gst.Element | None:
+        return Gst.parse_bin_from_description(
+            '''
+            audiotestsrc is-live=true
+            ! audio/x-raw,rate=8000
+            ! audioconvert
+            ''',
+            ghost_unlinked_pads=True,
+        )
+
 
 class JingleVideo(JingleRTPContent):
 
@@ -602,11 +613,16 @@ class JingleVideo(JingleRTPContent):
                 self.pipeline, Gst.DebugGraphDetails.ALL, str(filename))
 
     @staticmethod
-    def get_fallback_src() -> Gst.Bin | None:
+    def get_fallback_src() -> Gst.Element | None:
         # TODO: Use avatar?
-        pipeline = ('videotestsrc is-live=true ! video/x-raw,framerate=10/1 ! '
-                    'videoconvert')
-        return Gst.parse_bin_from_description(pipeline, True)
+        return Gst.parse_bin_from_description(
+            '''
+            videotestsrc is-live=true
+            ! video/x-raw,framerate=10/1
+            ! videoconvert
+            ''',
+            True,
+        )
 
 
 def get_content(desc: nbxmpp.Node) -> type[JingleContent]:
