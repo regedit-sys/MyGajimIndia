@@ -66,6 +66,7 @@ import qrcode
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
 from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import rsa
 from gi.repository import GdkPixbuf
 from gi.repository import Gio
@@ -1498,6 +1499,17 @@ class TlsCredentials:
     def __init__(self, key, cert):
         self.key = key
         self.cert = cert
+
+    def pem(self) -> str:
+        key = self.key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        cert = self.cert.public_bytes(
+            encoding=serialization.Encoding.PEM,
+        )
+        return (key + cert).decode(encoding='ascii', errors='strict')
 
     def fingerprint(self) -> TlsFingerprint:
         return TlsFingerprint(
