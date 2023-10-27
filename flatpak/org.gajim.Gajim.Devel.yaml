@@ -235,15 +235,6 @@ modules:
         url: https://download.gnome.org/sources/gspell/1.12/gspell-1.12.2.tar.xz
         sha256: b4e993bd827e4ceb6a770b1b5e8950fce3be9c8b2b0cbeb22fdf992808dd2139
 
-  - name: farstream
-    rm-configure: true
-    sources:
-      - type: archive
-        url: https://freedesktop.org/software/farstream/releases/farstream/farstream-0.2.9.tar.gz
-        sha256: cb7d112433cf7c2e37a8ec918fb24f0ea5cb293cfa1002488e431de26482f47b
-      - type: patch
-        path: farstream-make-4.3.patch
-
   - name: python3-pillow
     buildsystem: simple
     build-commands:
@@ -355,6 +346,12 @@ modules:
       - type: git
         url: https://dev.gajim.org/intelfx/python-nbxmpp.git
         branch: work/build
+
+  - name: farstream
+    sources:
+      - type: git
+        url: https://gitlab.freedesktop.org/intelfx/farstream.git
+        branch: work/dtls-srtp
 
   - name: gajim
     buildsystem: simple
