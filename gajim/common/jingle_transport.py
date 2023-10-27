@@ -584,6 +584,10 @@ class JingleTransportICEUDP(JingleTransport):
     def parse_transport_stanza(self, transport: nbxmpp.Node):
         fingerprint = transport.getTag('fingerprint', namespace=Namespace.JINGLE_DTLS)
         if fingerprint:
+            # FIXME do not accept a new fingerprint if we have one, instead verify that they match
+            if self.peer_fingerprint:
+                log.warning(f"DTLS peer fingerprint received twice")
+
             self.peer_fingerprint = JingleTlsFingerprint.from_fingerprint(
                 fpr=fingerprint.getData(),
                 hash=fingerprint.getAttr('hash'),

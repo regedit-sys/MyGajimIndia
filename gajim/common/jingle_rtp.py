@@ -162,6 +162,11 @@ class JingleRTPContent(JingleContent):
     def setup_dtls(self):
         assert not self.negotiated
 
+        # FIXME: if not self.options.dtls but we have peer_fingerprint, try to upgrade us
+        if not self.options.dtls and isinstance(self.transport, JingleTransportICEUDP) and self.transport.peer_fingerprint:
+            log.warning(f"DTLS not enabled, ignoring peer fingerprint")
+            return
+
         if not self.options.dtls:
             return
 
