@@ -564,6 +564,7 @@ class JingleTransportICEUDP(JingleTransport):
         #       Consequently, `candidates != []` is not the same as `candidates`
         #       here!
         if self.our_fingerprint and candidates != []:
+            print(f"XXX: transport({id(self):#x}): sending our fingerprint: {self.our_fingerprint}")
             fingerprint = nbxmpp.Node(
                 tag='fingerprint',
                 attrs={
@@ -574,6 +575,10 @@ class JingleTransportICEUDP(JingleTransport):
             )
             fingerprint.setNamespace(Namespace.JINGLE_DTLS)
             transport.addChild(node=fingerprint)
+        elif candidates != []:
+            print(f"XXX: transport({id(self):#x}): not sending our fingerprint")
+        else:
+            print(f"XXX: transport({id(self):#x}): sending empty transport")
 
         if self.candidates and self.candidates[0].username and \
                 self.candidates[0].password:
@@ -593,6 +598,9 @@ class JingleTransportICEUDP(JingleTransport):
                 hash=fingerprint.getAttr('hash'),
                 role=fingerprint.getAttr('setup'),
             )
+            print(f"XXX: transport({id(self):#x}): got peer fingerprint: {self.peer_fingerprint}")
+        elif not self.peer_fingerprint:
+            print(f"XXX: transport({id(self):#x}): did not get peer fingerprint")
 
         for candidate in transport.iterTags('candidate'):
             foundation = str(candidate['foundation'])

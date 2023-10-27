@@ -160,6 +160,7 @@ class JingleRTPContent(JingleContent):
             return JingleTlsRole.Active
 
     def setup_dtls(self):
+        print(f"XXX: content({id(self):#X}.setup_dtls() called")
         assert not self.negotiated
 
         # FIXME: if not self.options.dtls but we have peer_fingerprint, try to upgrade us
@@ -175,6 +176,7 @@ class JingleRTPContent(JingleContent):
             return
 
         if self.our_tls is None:
+            print(f"XXX: content({id(self):#X}.setup_dtls(): generating DTLS credentials")
             self.our_tls = TlsCredentials.generate()
             self.transport.our_fingerprint = JingleTlsFingerprint.from_obj(
                 self.our_tls.fingerprint(),
@@ -202,6 +204,7 @@ class JingleRTPContent(JingleContent):
         return True
 
     def _on_peer_pem(self, session: Farstream.Session, pspec: GObject.ParamSpec):
+        print(f"XXX: content({id(self):#X}._on_peer_pem()")
         assert isinstance(self.transport, JingleTransportICEUDP)
 
         peer_pem = session.get_property(pspec.name)
@@ -213,6 +216,8 @@ class JingleRTPContent(JingleContent):
                                                  Farstream.Codec], None]
                      ) -> None:
 
+        print(f"XXX: content({id(self):#x}).setup_stream()")
+
         # pipeline and bus
         self.pipeline = Gst.Pipeline()
         bus = self.pipeline.get_bus()
@@ -222,6 +227,7 @@ class JingleRTPContent(JingleContent):
         # conference
         self.conference = Gst.ElementFactory.make('fsrtpconference', None)
         if self.dtls_ready():
+            print(f"XXX: content({id(self):#x}).setup_stream(): DTLS prepared, enabling")
             self.conference.set_property("dtls", True)
 
         self.pipeline.add(self.conference)
@@ -229,6 +235,7 @@ class JingleRTPContent(JingleContent):
 
         self.p2psession = self.conference.new_session(self.farstream_media)
         if self.dtls_ready():
+            print(f"XXX: content({id(self):#x}).setup_stream(): DTLS prepared, setting properties")
             assert isinstance(self.transport, JingleTransportICEUDP)
             self.p2psession.set_property("dtls-is-client", not self.wecreated())
             self.p2psession.set_property("dtls-pem", self.our_tls.pem())
@@ -322,10 +329,12 @@ class JingleRTPContent(JingleContent):
     def on_remote_candidates(self):
         # FIXME: connectivity should not be established yet
         # Instead, it should be established after session-accept!
+        print(f"XXX: content({id(self):#x}).on_remote_candidates()")
         if self.sent:
             self.p2pstream.add_remote_candidates(self.transport.remote_candidates)
             self.transport.remote_candidates = []
         if not self.negotiated and isinstance(self.transport, JingleTransportICEUDP) and self.transport.peer_fingerprint:
+            print(f"XXX: content({id(self):#x}).on_remote_candidates(): DTLS fingerprint received")
             self.setup_dtls()
 
     def batch_dtmf(self, events: list[str]) -> None:
@@ -365,6 +374,7 @@ class JingleRTPContent(JingleContent):
                          payload=list(self.iter_codecs()))
 
     def _setup_funnel(self) -> None:
+        print(f"XXX: content({id(self):#x})._setup_funnel()")
         self.funnel = Gst.ElementFactory.make('funnel', None)
         self.pipeline.add(self.funnel)
         self.funnel.link(self.sink)
@@ -402,6 +412,7 @@ class JingleRTPContent(JingleContent):
                           pad: Gst.Pad,
                           codec: Farstream.Codec
                           ) -> None:
+        print(f"XXX: content({id(self):#x})._on_src_pad_added()")
         log.info('Used codec: %s', codec.to_string())
         if not self.funnel:
             self._setup_funnel()
@@ -467,6 +478,7 @@ class JingleRTPContent(JingleContent):
                             Farstream.StreamDirection.BOTH)
 
             elif name == 'farstream-local-candidates-prepared':
+                print(f"XXX: content({id(self):#x}).candidates_ready = True")
                 self.candidates_ready = True
                 if self.is_ready():
                     self.session.on_session_state_changed(self)
@@ -549,6 +561,7 @@ class JingleRTPContent(JingleContent):
         return src_bin
 
     def on_negotiated(self) -> None:
+        print(f"XXX: content({id(self):#x}).on_negotiated()")
         if self.accepted:
             if self.p2psession.get_property('codecs'):
                 # those lines MUST be done after we get info on our codecs
@@ -572,6 +585,7 @@ class JingleRTPContent(JingleContent):
         '''
         Get peer codecs from what we get from peer
         '''
+        print(f"XXX: content({id(self):#x}).__on_remote_codecs()")
         description = content.getTag('description')
         codecs: list[Farstream.Codec] = []
         for codec in description.iterTags('payload-type'):

@@ -354,11 +354,17 @@ class JingleSession:
     def on_session_state_changed(self,
                                  content: JingleContent | None = None
                                  ) -> None:
+        print(f"XXX: session({id(self):#x}.on_session_state_changed(): cur={self.state}")
         if self.state == JingleStates.ENDED:
             # Session not yet started, only one action possible:
             # session-initiate
             if self.is_ready() and self.weinitiate:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): session-initiate")
                 self.__session_initiate()
+            elif self.weinitiate:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): ready=False, not initiating")
+            else:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): weinitiate=False(???), not initiating")
         elif self.state == JingleStates.PENDING:
             # We can either send a session-accept or a content-add
             if self.is_ready() and not self.weinitiate:
@@ -398,6 +404,7 @@ class JingleSession:
         '''
         Mark the session as ready to be started
         '''
+        print(f"XXX: session({id(self):#x}.start_session()")
         self.accepted = True
         self.on_session_state_changed()
 

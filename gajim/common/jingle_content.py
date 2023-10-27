@@ -150,6 +150,7 @@ class JingleContent:
         pass
 
     def wecreated(self) -> bool:
+        print(f"XXX: content({id(self):#x}.wecreated(): self.creator={self.creator}, self.session.weinitiate={self.session.weinitiate}")
         assert self.creator is not None
         return (self.creator == 'initiator') == self.session.weinitiate
 
@@ -257,6 +258,7 @@ class JingleContent:
         self._fill_content(content)
         self.sent = True
         content.addChild(node=self.transport.make_transport())
+        print(f"XXX: content({id(self):#x}.__fill_jingle_stanza(): sent=True")
 
     def destroy(self) -> None:
         self.callbacks = None
