@@ -1537,7 +1537,30 @@ class TlsCredentials:
         return cls(key, cert)
 
 
-TlsCertificate: TypeAlias = x509.Certificate
+class TlsCertificate:
+    cert: x509.Certificate
+
+    def __init__(self, cert):
+        self.cert = cert
+
+    def pem(self) -> str:
+        cert = self.cert.public_bytes(
+            encoding=serialization.Encoding.PEM,
+        )
+        return cert.decode(encoding='ascii', errors='strict')
+
+    def fingerprint(self) -> TlsFingerprint:
+        return TlsFingerprint(
+            fpr=self.cert.fingerprint(hashes.SHA256()),
+            hash=TlsFingerprintHash.SHA256,
+        )
+
+    @classmethod
+    def from_pem(cls, pem: str) -> TlsCertificate:
+        pem_bytes = pem.encode(encoding='ascii', errors='strict')
+        return TlsCertificate(
+            cert=x509.load_pem_x509_certificate(pem_bytes),
+        )
 
 
 def get_custom_host(
