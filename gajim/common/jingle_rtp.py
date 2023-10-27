@@ -48,11 +48,15 @@ except Exception:
 from gajim.common import app
 from gajim.common import configpaths
 from gajim.common.i18n import _
+from gajim.common.helpers import TlsCredentials
+from gajim.common.helpers import TlsCertificate
 from gajim.common.jingle_content import contents
 from gajim.common.jingle_content import JingleContent
 from gajim.common.jingle_content import JingleContentSetupException
 from gajim.common.jingle_session import FailedApplication
 from gajim.common.jingle_session import JingleSession
+from gajim.common.jingle_transport import JingleTlsFingerprint
+from gajim.common.jingle_transport import JingleTlsRole
 from gajim.common.jingle_transport import JingleTransport
 from gajim.common.jingle_transport import JingleTransportICEUDP
 
@@ -81,6 +85,8 @@ class JingleRTPContent(JingleContent):
     p2pstream: Farstream.Stream | None
 
     options: JingleRTPOptions
+    our_tls: TlsCredentials | None
+    peer_tls: TlsCertificate | None
 
     available_gst_plugins: list[str]
 
@@ -115,6 +121,9 @@ class JingleRTPContent(JingleContent):
 
         self.options = options
 
+        self.our_tls = None
+        self.peer_tls = None
+
         self.available_gst_plugins: list[str] = []
 
         self.callbacks['session-initiate'] += [self.__on_remote_codecs]
@@ -138,7 +147,27 @@ class JingleRTPContent(JingleContent):
             # FIXME this is ugly, breaks layering
             self.options = self.session.connection.get_module('Jingle').get_av_options(self.session.peerjid)
 
+        if self.options.dtls:
+            self.setup_dtls()
+
         self.setup_stream()
+
+    def setup_dtls(self):
+        assert not self.negotiated
+
+        if not self.options.dtls:
+            return
+
+        if not isinstance(self.transport, JingleTransportICEUDP):
+            log.error(f"DTLS only supported for ICE-UDP, have {self.transport}")
+            return
+
+        if self.our_tls is None:
+            self.our_tls = TlsCredentials.generate()
+            self.transport.our_fingerprint = JingleTlsFingerprint.from_obj(
+                self.our_tls.fingerprint(),
+                JingleTlsRole.ActPass,  # FIXME pick role
+            )
 
     def _setup_stream(self,
                      on_src_pad_added: Callable[[Farstream.Stream,
