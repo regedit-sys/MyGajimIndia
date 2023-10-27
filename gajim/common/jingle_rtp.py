@@ -227,7 +227,7 @@ class JingleRTPContent(JingleContent):
             assert isinstance(self.transport, JingleTransportICEUDP)
             self.p2psession.set_property("dtls-is-client", not self.wecreated())
             self.p2psession.set_property("dtls-pem", self.our_tls.pem())
-            self.p2psession.connect('notify::peer-pem', self._on_peer_pem)
+            self.p2psession.connect('notify::dtls-peer-pem', self._on_peer_pem)
 
         participant = self.conference.new_participant()
         # FIXME: Consider a workaround, here...
