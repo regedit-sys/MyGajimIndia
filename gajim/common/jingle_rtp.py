@@ -63,7 +63,7 @@ class JingleRTPContent(JingleContent):
     pipeline: Gst.Pipeline | None
     src_bin: Gst.Bin | None
     sink: Gst.Element | None
-    stream_failed_once: bool
+    stream_fail_count: int
     candidates_ready: bool
 
     conference: Farstream.Conference | None
@@ -91,7 +91,7 @@ class JingleRTPContent(JingleContent):
         self.pipeline = None
         self.src_bin = None
         self.sink = None
-        self.stream_failed_once = False
+        self.stream_fail_count = 0
 
         self.candidates_ready = False  # True when local candidates are prepared
 
@@ -228,6 +228,32 @@ class JingleRTPContent(JingleContent):
         self.sink.set_state(Gst.State.PLAYING)
         self.funnel.set_state(Gst.State.PLAYING)
 
+    def _remove_src(self):
+        if self.src_bin:
+            sink_pad = self.p2psession.get_property('sink-pad')
+            self.src_bin.set_state(Gst.State.NULL)
+            self.src_bin.get_static_pad('src').unlink(sink_pad)
+            self.pipeline.remove(self.src_bin)
+            self.src_bin = None
+
+    def _setup_src(self, src: Gst.Bin):
+        sink_pad = self.p2psession.get_property('sink-pad')
+        self.src_bin = src
+        self.pipeline.add(self.src_bin)
+        self.src_bin.get_static_pad('src').link(sink_pad)
+
+    def _remove_sink(self):
+        assert not self.funnel
+        if self.sink:
+            self.sink.set_state(Gst.State.NULL)
+            self.pipeline.remove(self.sink)
+            self.sink = None
+
+    def _setup_sink(self, sink: Gst.Bin):
+        assert not self.funnel
+        self.sink = sink
+        self.pipeline.add(sink)
+
     def _on_src_pad_added(self,
                           _stream: Farstream.Stream,
                           pad: Gst.Pad,
@@ -315,6 +341,8 @@ class JingleRTPContent(JingleContent):
                 pass
 
         elif message.type == Gst.MessageType.ERROR:
+            self.stream_fail_count += 1
+
             structure = message.get_structure()
 
             # determine which fields to print
@@ -326,37 +354,52 @@ class JingleRTPContent(JingleContent):
                 in self._gst_error_fields
             ]
 
-            log.error(f"Gstreamer error:")
+            log.error(f"Gstreamer error (count={self.stream_fail_count}):")
             for k, v in fields:
                 log.error(f"  - {k}: {v}")
 
             # TODO: Fix it to fallback to videotestsrc anytime an error occur,
             # or raise an error, Jingle way
             # or maybe one-sided stream?
-            sink_pad = self.p2psession.get_property('sink-pad')
+            if self.stream_fail_count == 1:
+                log.error(f"Resetting source")
+                try:
+                    # Attempt to recreate the source
+                    self._remove_src()
+                    self._setup_src(self.get_src())
+                    self.pipeline.set_state(Gst.State.PLAYING)
+                    return
+                except NotImplementedError:
+                    self.stream_fail_count += 1
+                    # fallthrough
 
-            # Remove old source
-            self.src_bin.get_static_pad('src').unlink(sink_pad)
-            self.src_bin.set_state(Gst.State.NULL)
-            self.pipeline.remove(self.src_bin)
+            if self.stream_fail_count == 2:
+                log.error("Switching to fallback source")
+                try:
+                    self._remove_src()
+                    self._setup_src(self.get_fallback_src())
+                    self.pipeline.set_state(Gst.State.PLAYING)
+                    return
+                except NotImplementedError:
+                    self.stream_fail_count += 1
+                    # fallthrough
 
-            if not self.stream_failed_once:
-                # Add fallback source
-                self.src_bin = self.get_fallback_src()
-                self.pipeline.add(self.src_bin)
-                self.src_bin.get_static_pad('src').link(sink_pad)
-                self.stream_failed_once = True
-            else:
+            if self.stream_fail_count >= 3:
                 reason = nbxmpp.Node('reason')
                 reason.setTag('failed-application')
                 self.session.remove_content(self.creator, self.name, reason)
 
-            # Start playing again
-            self.pipeline.set_state(Gst.State.PLAYING)
+    def get_src(self) -> Gst.Bin:
+        raise NotImplementedError
 
-    @staticmethod
-    def get_fallback_src() -> Gst.Element | None:
-        return Gst.ElementFactory.make('fakesrc', None)
+    def get_fallback_src(self) -> Gst.Bin:
+        src_bin = Gst.parse_bin_from_description(
+            '''
+            fakesrc is-live=true
+            ''',
+            ghost_unlinked_pads=True,
+        )
+        return src_bin
 
     def on_negotiated(self) -> None:
         if self.accepted:
@@ -505,10 +548,32 @@ class JingleAudio(JingleRTPContent):
 
         self.p2psession.set_codec_preferences(allow_codecs + disable_codecs)
 
-        # the local parts
+        self._setup_src(self.get_src())
+        self._setup_sink(self.get_sink())
+
+        # The following is needed for farstream to process ICE requests:
+        self.pipeline.set_state(Gst.State.PLAYING)
+
+    def _setup_src(self, src: Gst.Bin):
+        self.mic_volume = src.get_by_name('gajim_vol')
+        JingleRTPContent._setup_src(self, src)
+
+    def _remove_src(self):
+        self.mic_volume = None
+        JingleRTPContent._remove_src(self)
+
+    def _setup_sink(self, sink: Gst.Bin):
+        self.out_volume = sink.get_by_name('gajim_out_vol')
+        JingleRTPContent._setup_sink(self, sink)
+
+    def _remove_sink(self):
+        self.out_volume = None
+        JingleRTPContent._remove_sink(self)
+
+    def get_src(self) -> Gst.Bin | None:
         # TODO: Add queues?
         if 'webrtcdsp' in self.available_gst_plugins:
-            self.src_bin = self.make_bin_from_config(
+            return self.make_bin_from_config(
                 'audio_input_device',
                 '''
                 %s
@@ -522,7 +587,7 @@ class JingleAudio(JingleRTPContent):
                 ''',
                 _('audio input'))
         else:
-            self.src_bin = self.make_bin_from_config(
+            return self.make_bin_from_config(
                 'audio_input_device',
                 '''
                 %s
@@ -530,10 +595,12 @@ class JingleAudio(JingleRTPContent):
                 ''',
                 _('audio input'))
 
+    def get_sink(self) -> Gst.Bin | None:
+        # TODO: Add queues?
         # setting name=webrtcechoprobe0 is needed because lingering probes
         # cause a bug in subsequent calls
         if 'webrtcdsp' in self.available_gst_plugins:
-            self.sink = self.make_bin_from_config(
+            return self.make_bin_from_config(
                 'audio_output_device',
                 '''
                 audioconvert
@@ -545,7 +612,7 @@ class JingleAudio(JingleRTPContent):
                 ''',
                 _('audio output'))
         else:
-            self.sink = self.make_bin_from_config(
+            return self.make_bin_from_config(
                 'audio_output_device',
                 '''
                 audioconvert
@@ -553,21 +620,8 @@ class JingleAudio(JingleRTPContent):
                 ! %s
                 ''',
                 _('audio output'))
-        self.mic_volume = self.src_bin.get_by_name('gajim_vol')
-        self.out_volume = self.sink.get_by_name('gajim_out_vol')
 
-        # link gst elements
-        self.pipeline.add(self.sink)
-        self.pipeline.add(self.src_bin)
-
-        self.src_bin.get_static_pad('src').link(
-            self.p2psession.get_property('sink-pad'))
-
-        # The following is needed for farstream to process ICE requests:
-        self.pipeline.set_state(Gst.State.PLAYING)
-
-    @staticmethod
-    def get_fallback_src() -> Gst.Element | None:
+    def get_fallback_src(self) -> Gst.Element | None:
         return Gst.parse_bin_from_description(
             '''
             audiotestsrc is-live=true
@@ -658,8 +712,7 @@ class JingleVideo(JingleRTPContent):
             Gst.debug_bin_to_dot_file(
                 self.pipeline, Gst.DebugGraphDetails.ALL, str(filename))
 
-    @staticmethod
-    def get_fallback_src() -> Gst.Element | None:
+    def get_fallback_src(self) -> Gst.Element | None:
         # TODO: Use avatar?
         return Gst.parse_bin_from_description(
             '''
