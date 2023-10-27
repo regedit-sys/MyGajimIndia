@@ -24,8 +24,11 @@ from typing import Literal
 from typing import ClassVar
 from typing import Iterable
 
+import os
+import sys
 import logging
 import socket
+import subprocess
 from collections import deque
 from collections.abc import Callable
 from collections.abc import Iterator
@@ -162,6 +165,32 @@ class JingleRTPContent(JingleContent):
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
 
+    def _dump_pipeline(self, name: str):
+        if 'GST_DEBUG_DUMP_DOT_DIR' in os.environ:
+            debug_dir = os.environ.get('GST_DEBUG_DUMP_DOT_DIR')
+            os.makedirs(debug_dir, exist_ok=True)
+            timestamp = datetime.now().strftime('%m-%d-%Y-%H-%M-%S')
+            name = f'{name}-graph-{timestamp}'
+            name_dot = os.path.join(debug_dir, f'{name}.dot')
+            name_png = os.path.join(debug_dir, f'{name}.png')
+            data = Gst.debug_bin_to_dot_data(self.pipeline, Gst.DebugGraphDetails.ALL)
+            with open(name_dot, 'w') as f:
+                f.write(data)
+            try:
+                subprocess.run(
+                    ['dot', '-Tpng', name_dot, f'-o{name_png}'],
+                    check=True,
+                    stdout=sys.stderr,
+                )
+                os.unlink(name_dot)
+            except (FileNotFoundError, subprocess.CalledProcessError):
+                log.error('Could not save pipeline graph. Make sure '
+                          'graphviz is installed.')
+                try:
+                    os.unlink(name_png)
+                except FileNotFoundError:
+                    pass
+
     def setup_stream(self):
         ...
 
@@ -270,6 +299,8 @@ class JingleRTPContent(JingleContent):
             self._setup_funnel()
         pad.link(self.funnel.get_request_pad('sink_%u'))
 
+        self._dump_pipeline(f'{self.media}-src-pad-added')
+
     _gst_message_fields: ClassVar[dict[str, Iterable[tuple[str, Callable[[Any], str]]]]] = {
         'farstream-error': (
             ('error-no', str),
@@ -363,6 +394,8 @@ class JingleRTPContent(JingleContent):
             log.error(f"Gstreamer error (count={self.stream_fail_count}):")
             for k, v in fields:
                 log.error(f"  - {k}: {v}")
+
+            self._dump_pipeline(f'{self.media}-error-{self.stream_fail_count}')
 
             # TODO: Fix it to fallback to videotestsrc anytime an error occur,
             # or raise an error, Jingle way
@@ -560,6 +593,8 @@ class JingleAudio(JingleRTPContent):
         # The following is needed for farstream to process ICE requests:
         self.pipeline.set_state(Gst.State.PLAYING)
 
+        self._dump_pipeline('audio')
+
     def _setup_src(self, src: Gst.Bin):
         self.mic_volume = src.get_by_name('gajim_vol')
         JingleRTPContent._setup_src(self, src)
@@ -710,12 +745,7 @@ class JingleVideo(JingleRTPContent):
         # The following is needed for farstream to process ICE requests:
         self.pipeline.set_state(Gst.State.PLAYING)
 
-        if log.getEffectiveLevel() == logging.DEBUG:
-            timestamp = datetime.now().strftime('%m-%d-%Y-%H-%M-%S')
-            name = f'video-graph-{timestamp}'
-            filename = configpaths.get('DEBUG') / f'{name}.dot'
-            Gst.debug_bin_to_dot_file(
-                self.pipeline, Gst.DebugGraphDetails.ALL, str(filename))
+        self._dump_pipeline('video')
 
     def get_fallback_src(self) -> Gst.Element | None:
         # TODO: Use avatar?
