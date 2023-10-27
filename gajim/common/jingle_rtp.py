@@ -382,15 +382,18 @@ class JingleRTPContent(JingleContent):
             yield nbxmpp.Node('payload-type', attrs, payload)
 
     def __stop(self, *args: Any) -> None:
-        self.pipeline.set_state(Gst.State.NULL)
+        if self.pipeline:
+            self.pipeline.set_state(Gst.State.NULL)
 
     def __del__(self) -> None:
         self.__stop()
 
     def destroy(self) -> None:
         JingleContent.destroy(self)
-        self.p2pstream.disconnect_by_func(self._on_src_pad_added)
-        self.pipeline.get_bus().disconnect_by_func(self._on_gst_message)
+        if self.p2pstream:
+            self.p2pstream.disconnect_by_func(self._on_src_pad_added)
+        if self.pipeline:
+            self.pipeline.get_bus().disconnect_by_func(self._on_gst_message)
 
 
 class JingleAudio(JingleRTPContent):
