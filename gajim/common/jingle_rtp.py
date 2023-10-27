@@ -210,6 +210,12 @@ class JingleRTPContent(JingleContent):
         peer_pem = session.get_property(pspec.name)
         self.peer_tls = TlsCertificate.from_pem(peer_pem)
 
+        print("\n".join([
+            f"XXX: content({id(self):#X}._on_peer_pem():",
+            f"reported: {self.transport.peer_fingerprint.get_hex()}",
+            f"actual:   {self.peer_tls.fingerprint().get_hex()}",
+        ]))
+
     def _setup_stream(self,
                      on_src_pad_added: Callable[[Farstream.Stream,
                                                  Gst.Pad,
