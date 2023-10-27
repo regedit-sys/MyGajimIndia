@@ -314,6 +314,8 @@ class JingleSession:
         if content.wecreated():
             # The content is from us, accept it
             content.accepted = True
+        # TODO: remove this hack (see JingleContent.{setup,__init__}())
+        content.setup()
 
     def remove_content(self,
                        creator: str,

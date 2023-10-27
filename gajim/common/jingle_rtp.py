@@ -102,9 +102,6 @@ class JingleRTPContent(JingleContent):
         self.p2pstream = None
 
         self.available_gst_plugins: list[str] = []
-        gst_plugin_registry = Gst.Registry.get()
-        for plugin in gst_plugin_registry.get_plugin_list():
-            self.available_gst_plugins.append(plugin.get_name())
 
         self.callbacks['session-initiate'] += [self.__on_remote_codecs]
         self.callbacks['content-add'] += [self.__on_remote_codecs]
@@ -113,6 +110,15 @@ class JingleRTPContent(JingleContent):
         self.callbacks['session-accept'] += [self.__on_remote_codecs]
         self.callbacks['session-terminate'] += [self.__stop]
         self.callbacks['session-terminate-sent'] += [self.__stop]
+
+    def setup(self):
+        self.available_gst_plugins = [
+            plugin.get_name()
+            for plugin
+            in Gst.Registry.get().get_plugin_list()
+        ]
+
+        self.setup_stream()
 
     def _setup_stream(self,
                      on_src_pad_added: Callable[[Farstream.Stream,
@@ -496,7 +502,6 @@ class JingleAudio(JingleRTPContent):
                  transport: JingleTransport | None = None
                  ) -> None:
         JingleRTPContent.__init__(self, session, 'audio', transport)
-        self.setup_stream()
 
     def set_mic_volume(self, vol: float) -> None:
         '''
@@ -639,7 +644,6 @@ class JingleVideo(JingleRTPContent):
                  transport: JingleTransport | None = None
                  ) -> None:
         JingleRTPContent.__init__(self, session, 'video', transport)
-        self.setup_stream()
 
     def setup_stream(self) -> None:
         # TODO: Everything is not working properly:

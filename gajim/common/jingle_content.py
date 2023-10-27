@@ -85,12 +85,16 @@ class JingleContent:
         # will be filled by JingleSession.add_content()
         # don't uncomment these lines, we will catch more buggy code then
         # (a JingleContent not added to session shouldn't send anything)
+        # TODO: rework to move JingleContent construction into add_content()
+        #       and pass all required fields directly into __init__()
         self.creator = None
         self.name = None
         self.accepted = False
         self.sent = False
         self.negotiated = False
 
+        # will be set by derived __init__()
+        # TODO: rework to pass this directly into base __init__()
         self.media = None
 
         self.senders = senders
@@ -133,6 +137,17 @@ class JingleContent:
                                     self.__on_content_accept],
             'session-terminate-sent': [],
         }
+
+    def setup(self):
+        '''
+        Called after the content is added to the session and all required
+        fields are filled.
+        FIXME: "required fields" really ought to be filled in __init__().
+               Ideally, that signature should be changed and content object creation
+               should be "fused" with JingleSession.add_content() such that all
+               required fields are never unset.
+        '''
+        pass
 
     def wecreated(self) -> bool:
         assert self.creator is not None
