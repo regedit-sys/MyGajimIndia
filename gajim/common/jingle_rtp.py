@@ -115,6 +115,8 @@ class JingleRTPContent(JingleContent):
         self.callbacks['session-terminate-sent'] += [self.__stop]
 
     def setup(self):
+        self._debug_gst()
+
         self.available_gst_plugins = [
             plugin.get_name()
             for plugin
@@ -164,6 +166,20 @@ class JingleRTPContent(JingleContent):
             Farstream.StreamDirection.BOTH)
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
+
+    def _debug_gst(self):
+        if 'GST_DEBUG' in os.environ:
+            gst_debugstr = os.environ['GST_DEBUG']
+            print(f"XXX: GST_DEBUG={gst_debugstr}")
+            try:
+                gst_debuglevel = {
+                    v.value_nick: v
+                    for k, v in Gst.DebugLevel.__enum_values__.items()
+                }[gst_debugstr]
+                print(f"XXX: GST_DEBUG={gst_debugstr}: setting Gstreamer debug level to {gst_debuglevel}")
+                Gst.debug_set_default_threshold(gst_debuglevel)
+            except:
+                print(f"XXX: GST_DEBUG={gst_debugstr}: invalid debug level")
 
     def _dump_pipeline(self, name: str):
         if 'GST_DEBUG_DUMP_DOT_DIR' in os.environ:
