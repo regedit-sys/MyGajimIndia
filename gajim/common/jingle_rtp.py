@@ -37,6 +37,7 @@ from datetime import datetime
 import attrs
 import nbxmpp
 from gi.repository import GLib
+from gi.repository import GObject
 from nbxmpp.namespaces import Namespace
 
 try:
@@ -175,6 +176,32 @@ class JingleRTPContent(JingleContent):
                 self.dtls_role(),
             )
 
+    def dtls_ready(self) -> bool:
+        if not isinstance(self.transport, JingleTransportICEUDP):
+            log.error(f"DTLS only supported for ICE-UDP, have {self.transport}")
+            return False
+        if not self.options.dtls:
+            if self.transport.our_fingerprint:
+                log.warning("DTLS not enabled, but we have sent a fingerprint -- things will break")
+            elif self.transport.peer_fingerprint:
+                log.warning("DTLS not enabled, but peer sent us a fingerprint -- ignoring")
+            return False
+        if not self.transport.our_fingerprint:
+            # TODO: convert into hard error
+            log.warning("DTLS enabled, but we have not sent a fingerprint (why?) -- rejecting DTLS")
+            return False
+        elif not self.transport.peer_fingerprint:
+            # FIXME: this needs to be fixed with better Jingle state machine
+            #        we should not be calling setup_stream() until the whole session-initiate stanza is parsed
+            log.warning("DTLS enabled, but peer has not sent us a fingerprint -- continuing")
+        return True
+
+    def _on_peer_pem(self, session: Farstream.Session, pspec: GObject.ParamSpec):
+        assert isinstance(self.transport, JingleTransportICEUDP)
+
+        peer_pem = session.get_property(pspec.name)
+        self.peer_tls = TlsCertificate.from_pem(peer_pem)
+
     def _setup_stream(self,
                      on_src_pad_added: Callable[[Farstream.Stream,
                                                  Gst.Pad,
@@ -189,10 +216,18 @@ class JingleRTPContent(JingleContent):
 
         # conference
         self.conference = Gst.ElementFactory.make('fsrtpconference', None)
+        if self.dtls_ready():
+            self.conference.set_property("dtls", True)
+
         self.pipeline.add(self.conference)
         self.funnel = None
 
         self.p2psession = self.conference.new_session(self.farstream_media)
+        if self.dtls_ready():
+            assert isinstance(self.transport, JingleTransportICEUDP)
+            self.p2psession.set_property("dtls-is-client", not self.wecreated())
+            self.p2psession.set_property("dtls-pem", self.our_tls.pem())
+            self.p2psession.connect('notify::peer-pem', self._on_peer_pem)
 
         participant = self.conference.new_participant()
         # FIXME: Consider a workaround, here...
