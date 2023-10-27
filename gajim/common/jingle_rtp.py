@@ -112,7 +112,7 @@ class JingleRTPContent(JingleContent):
         self.callbacks['session-terminate'] += [self.__stop]
         self.callbacks['session-terminate-sent'] += [self.__stop]
 
-    def setup_stream(self,
+    def _setup_stream(self,
                      on_src_pad_added: Callable[[Farstream.Stream,
                                                  Gst.Pad,
                                                  Farstream.Codec], None]
@@ -153,6 +153,9 @@ class JingleRTPContent(JingleContent):
             Farstream.StreamDirection.BOTH)
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
+
+    def setup_stream(self):
+        ...
 
     def is_ready(self) -> bool:
         return JingleContent.is_ready(self) and self.candidates_ready
@@ -416,7 +419,7 @@ class JingleAudio(JingleRTPContent):
         self.out_volume.set_property('volume', vol)
 
     def setup_stream(self) -> None:
-        JingleRTPContent.setup_stream(self, self._on_src_pad_added)
+        JingleRTPContent._setup_stream(self, self._on_src_pad_added)
 
         # list of codecs that are explicitly allowed
         allow_codecs: list[Farstream.Codec] = [
@@ -528,7 +531,7 @@ class JingleVideo(JingleRTPContent):
         # TODO: Everything is not working properly:
         # sometimes, one window won't show up,
         # sometimes it'll freeze...
-        JingleRTPContent.setup_stream(self, self._on_src_pad_added)
+        JingleRTPContent._setup_stream(self, self._on_src_pad_added)
         bus = self.pipeline.get_bus()
         bus.enable_sync_message_emission()
 
