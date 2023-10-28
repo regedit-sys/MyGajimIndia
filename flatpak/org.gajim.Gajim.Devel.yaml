@@ -347,6 +347,121 @@ modules:
         url: https://dev.gajim.org/intelfx/python-nbxmpp.git
         branch: work/build
 
+  - name: gstreamer
+    sources:
+      - type: git
+        url: https://gitlab.freedesktop.org/intelfx/gstreamer.git
+        branch: work/dtls-srtp-1.22
+      - type: git
+        url: https://gitlab.freedesktop.org/libnice/libnice.git
+        tag: "0.1.21"
+        dest: subprojects/libnice
+      - type: git
+        url: https://gitlab.freedesktop.org/gstreamer/meson-ports/gl-headers.git
+        commit: 5c8c7c0d3ca1f0b783272dac0b95e09414e49bc8
+        dest: subprojects/gl-headers
+      - type: git
+        url: https://gitlab.freedesktop.org/gstreamer/orc.git
+        tag: "0.4.34"
+        dest: subprojects/orc
+      - type: git
+        url: https://gitlab.freedesktop.org/gstreamer/meson-ports/x264.git
+        dest: subprojects/x264
+        branch: 164.3108-meson  # orig is 160.3011-meson, but hey-ho
+      - type: git
+        url: https://github.com/videolabs/libmicrodns.git
+        dest: subprojects/libmicrodns
+        commit: 2489a7ad11264af39641655e173eeaa6df9c82f5
+      - type: git
+        url: https://gitlab.freedesktop.org/pulseaudio/webrtc-audio-processing.git
+        dest: subprojects/webrtc-audio-processing
+        tag: v1.3  # orig is v1.0, but hey-ho
+      - type: archive
+        url: https://ftp.acc.umu.se/pub/gnome/sources/libsoup/2.74/libsoup-2.74.3.tar.xz
+        dest: subprojects/libsoup-2.74.3
+        sha256: e4b77c41cfc4c8c5a035fcdc320c7bc6cfb75ef7c5a034153df1413fa1d92f13
+    buildsystem: meson
+    config-opts:
+      - -Dgpl=enabled
+      - -Ddoc=disabled
+      - -Dtests=disabled
+      - -Dexamples=disabled
+      - -Ddevtools=disabled
+      - -Dintrospection=enabled
+      - -Dpython=enabled
+      - -Dbad=enabled
+      - -Dugly=enabled
+      - -Dvaapi=enabled
+      - -Dgst-examples=disabled
+      - -Dpackage-origin="freedesktop-sdk"
+      - -Dgstreamer:auto_features=enabled
+      - -Dgstreamer:examples=disabled
+      - -Dgstreamer:benchmarks=disabled
+      - -Dgstreamer:introspection=enabled
+      - -Dgstreamer:libunwind=enabled
+      - -Dgstreamer:libdw=enabled
+      - -Dgstreamer:dbghelp=disabled
+      - -Dgstreamer:bash-completion=disabled
+      - -Dgstreamer:package-origin="freedesktop-sdk"
+      - -Dgst-plugins-base:auto_features=enabled
+      - -Dgst-plugins-base:gl_api=opengl,gles2
+      - -Dgst-plugins-base:gl_platform=egl,glx
+      - -Dgst-plugins-base:gl-graphene=enabled
+      - -Dgst-plugins-base:gl-png=enabled
+      - -Dgst-plugins-base:gl-jpeg=enabled
+      - -Dgst-plugins-base:introspection=enabled
+      - -Dgst-plugins-base:package-origin="freedesktop-sdk"
+      - -Dgst-plugins-base:cdparanoia=disabled
+      - -Dgst-plugins-base:libvisual=disabled
+      - -Dgst-plugins-base:tremor=disabled
+      - -Dgst-plugins-base:examples=disabled
+      - -Dgst-plugins-good:package-origin="freedesktop-sdk"
+      - -Dgst-plugins-good:auto_features=enabled
+      - -Dgst-plugins-good:v4l2-libv4l2=enabled
+      - -Dgst-plugins-good:v4l2-gudev=enabled
+      - -Dgst-plugins-good:aalib=disabled
+      - -Dgst-plugins-good:jack=disabled
+      - -Dgst-plugins-good:libcaca=disabled
+      - -Dgst-plugins-good:dv=disabled
+      - -Dgst-plugins-good:dv1394=disabled
+      - -Dgst-plugins-good:qt5=disabled
+      - -Dgst-plugins-good:qt6=disabled
+      - -Dgst-plugins-good:shout2=disabled
+      - -Dgst-plugins-good:taglib=disabled
+      - -Dgst-plugins-good:twolame=disabled
+      - -Dgst-plugins-good:examples=disabled
+      - -Dgst-plugins-good:rpicamsrc=disabled
+      - -Dgst-plugins-bad:auto_features=enabled
+      - -Dgst-plugins-bad:aom=enabled
+      - -Dgst-plugins-bad:bz2=enabled
+      - -Dgst-plugins-bad:curl=enabled
+      - -Dgst-plugins-bad:fdkaac=enabled
+      - -Dgst-plugins-bad:frei0r=enabled
+      - -Dgst-plugins-bad:gl=enabled
+      - -Dgst-plugins-bad:hls=enabled
+      - -Dgst-plugins-bad:introspection=enabled
+      - -Dgst-plugins-bad:ladspa=disabled  # lrdf
+      - -Dgst-plugins-bad:openal=enabled
+      - -Dgst-plugins-bad:opus=enabled
+      - -Dgst-plugins-bad:orc=enabled
+      - -Dgst-plugins-bad:package-origin="freedesktop-sdk"
+      - -Dgst-plugins-bad:rsvg=enabled
+      - -Dgst-plugins-bad:sndfile=enabled
+      - -Dgst-plugins-bad:va=enabled
+      - -Dgst-plugins-bad:vulkan=disabled  # glslc
+      - -Dgst-plugins-bad:v4l2codecs=enabled
+      - -Dgst-plugins-bad:wayland=enabled
+      - -Dgst-plugins-bad:webp=enabled
+      - -Dgst-plugins-bad:openh264=enabled
+      - -Dgst-plugins-bad:srtp=enabled
+      - -Dgst-plugins-ugly:auto_features=enabled
+      - -Dgst-plugins-ugly:asfdemux=enabled
+      - -Dgst-plugins-ugly:dvdlpcmdec=enabled
+      - -Dgst-plugins-ugly:dvdsub=enabled
+      - -Dgst-plugins-ugly:realmedia=enabled
+      - -Dgst-plugins-ugly:orc=enabled
+      - -Dgst-plugins-ugly:package-origin="freedesktop-sdk"
+
   - name: farstream
     sources:
       - type: git
