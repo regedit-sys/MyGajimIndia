@@ -585,8 +585,6 @@ class JingleRTPContent(JingleContent):
                 int(codec['clockrate']))
             if 'channels' in codec:
                 farstream_codec.channels = int(codec['channels'])
-            else:
-                farstream_codec.channels = 1
             for param in codec.iterTags('parameter'):
                 farstream_codec.add_optional_parameter(
                     param['name'], str(param['value']))
