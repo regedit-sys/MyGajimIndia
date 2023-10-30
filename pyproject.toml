@@ -25,6 +25,7 @@ classifiers = [
   "Topic :: Communications :: Chat",
 ]
 dependencies = [
+  "attrs",
   "css-parser",
   "keyring",
   "nbxmpp>=4.5.3,<5.0.0",
