@@ -63,6 +63,35 @@ from gajim.common.jingle_transport import JingleTransportICEUDP
 
 log = logging.getLogger('gajim.c.jingle_rtp')
 
+_fs_codec_props = (
+    'id',
+    'media_type',
+    'encoding_name',
+    'clock_rate',
+    'channels',
+    'minimum_reporting_interval',
+    'feedback_params',
+    'optional_params',
+)
+
+
+def dump_gobject(obj) -> str:
+    if isinstance(obj, GObject.GEnum):
+        return obj.value_nick
+    elif hasattr(obj, 'to_string'):
+        return obj.to_string()
+    else:
+        return str(obj)
+
+
+def dump_codec(codec: Farstream.Codec) -> str:
+    props_str = ' '.join(
+        f'{p}={dump_gobject(getattr(codec, p))}'
+        for p
+        in _fs_codec_props
+    )
+    return f'<Farstream.Codec {props_str}>'
+
 
 JingleRTPMedia: TypeAlias = Literal['audio', 'video']
 
@@ -419,7 +448,7 @@ class JingleRTPContent(JingleContent):
                           codec: Farstream.Codec
                           ) -> None:
         print(f"XXX: content({id(self):#x})._on_src_pad_added()")
-        log.info('Used codec: %s', codec.to_string())
+        log.info(f'Source available, using codec: {dump_codec(codec)}')
         if not self.funnel:
             self._setup_funnel()
         pad.link(self.funnel.get_request_pad('sink_%u'))
@@ -595,6 +624,7 @@ class JingleRTPContent(JingleContent):
         description = content.getTag('description')
         codecs: list[Farstream.Codec] = []
         for codec in description.iterTags('payload-type'):
+            print(f"XXX: got codec (tag): {codec}")
             if not codec['id'] or not codec['name'] or not codec['clockrate']:
                 # ignore invalid payload-types
                 continue
@@ -608,9 +638,9 @@ class JingleRTPContent(JingleContent):
             for param in codec.iterTags('parameter'):
                 farstream_codec.add_optional_parameter(
                     param['name'], str(param['value']))
-            log.debug('Remote codec: %s (%s)',
-                      codec['name'], codec['clockrate'])
             codecs.append(farstream_codec)
+        for codec in codecs:
+            print(f"XXX: got codec (farstream): {dump_codec(codec)}")
         if codecs:
             try:
                 self.p2pstream.set_remote_codecs(codecs)
@@ -618,8 +648,10 @@ class JingleRTPContent(JingleContent):
                 raise FailedApplication
 
     def iter_codecs(self) -> Iterator[nbxmpp.Node]:
+        print(f"XXX: content({id(self):#x}).iter_codecs()")
         codecs: list[Farstream.Codec] = self.p2psession.props.codecs_without_config
         for codec in codecs:
+            print(f'XXX: own codec: {dump_codec(codec)}')
             attrs = {
                 'name': codec.encoding_name,
                 'id': codec.id,
@@ -706,6 +738,8 @@ class JingleAudio(JingleRTPContent):
         codecs_without_config = self.p2psession.props.codecs_without_config
         allowed_encoding_names = [c.encoding_name for c in allow_codecs]
         allowed_encoding_names.append('telephone-event')
+        for codec in allow_codecs:
+            print(f"XXX: allowed codec: {dump_codec(codec)}")
         for codec in codecs_without_config:
             if codec.encoding_name not in allowed_encoding_names:
                 disable_codecs.append(Farstream.Codec.new(
@@ -713,6 +747,7 @@ class JingleAudio(JingleRTPContent):
                     codec.encoding_name,
                     Farstream.MediaType.AUDIO,
                     codec.clock_rate))
+                print(f"XXX: disallowed codec: {dump_codec(disable_codecs[-1])}")
 
         self.p2psession.set_codec_preferences(allow_codecs + disable_codecs)
 
