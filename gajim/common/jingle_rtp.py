@@ -75,6 +75,21 @@ _fs_codec_props = (
     'optional_params',
 )
 
+_fs_candidate_props = (
+    'foundation',
+    'component_id',
+    'priority',
+    'proto',
+    'type',
+    'ip',
+    'port',
+    'base_ip',
+    'base_port',
+    'username',
+    'password',
+    'ttl',
+)
+
 NAMESPACE_RTCP_FB = 'urn:xmpp:jingle:apps:rtp:rtcp-fb:0'
 
 
@@ -94,6 +109,16 @@ def dump_codec(codec: Farstream.Codec) -> str:
         in _fs_codec_props
     )
     return f'<Farstream.Codec {props_str}>'
+
+
+def dump_candidate(cand: Farstream.Candidate) -> str:
+    props_str = ' '.join(
+        f'{p}={dump_gobject(getattr(cand, p))}'
+        for p
+        in _fs_candidate_props
+    )
+    return f'<Farstream.Candidate {props_str}>'
+    pass
 
 
 @attrs.define(kw_only=True, frozen=True)
@@ -518,7 +543,10 @@ class JingleRTPContent(JingleContent):
         # FIXME: connectivity should not be established yet
         # Instead, it should be established after session-accept!
         print(f"XXX: content({id(self):#x}).on_remote_candidates()")
-        if self.sent:
+        if self.sent and self.transport.remote_candidates:
+            print(f"XXX: content({id(self):#x}).on_remote_candidates(): adding candidates:")
+            for c in self.transport.remote_candidates:
+                print(f"XXX:  - {dump_candidate(c)}")
             self.p2pstream.add_remote_candidates(self.transport.remote_candidates)
             self.transport.remote_candidates = []
         if not self.negotiated and isinstance(self.transport, JingleTransportICEUDP) and self.transport.peer_fingerprint:
@@ -647,6 +675,13 @@ class JingleRTPContent(JingleContent):
         ),
         'farstream-local-candidates-prepared': (),
         'farstream-codecs-changed': (),
+        'farstream-new-active-candidate-pair': (
+            ('local-candidate', dump_candidate),
+            ('remote-candidate', dump_candidate),
+        ),
+        'farstream-new-local-candidate': (
+            ('candidate', dump_candidate),
+        ),
     }
     _gst_error_fields: ClassVar[tuple[str]] = (
         'gerror',
@@ -690,6 +725,9 @@ class JingleRTPContent(JingleContent):
                     if self.transport.all_remote_candidates:
                         # those lines MUST be done after we get info on our
                         # codecs
+                        print(f"XXX: content({id(self):#x})._on_gst_message(): re-adding all candidates:")
+                        for c in self.transport.all_remote_candidates:
+                            print(f"XXX:  - {dump_candidate(c)}")
                         self.p2pstream.add_remote_candidates(
                             self.transport.all_remote_candidates)
                         self.p2pstream.set_property(
@@ -785,6 +823,9 @@ class JingleRTPContent(JingleContent):
             if self.p2psession.get_property('codecs'):
                 # those lines MUST be done after we get info on our codecs
                 if self.transport.remote_candidates:
+                    print(f"XXX: content({id(self):#x}).on_negotiated(): adding candidates:")
+                    for c in self.transport.remote_candidates:
+                        print(f"XXX:  - {dump_candidate(c)}")
                     self.p2pstream.add_remote_candidates(
                         self.transport.remote_candidates)
                     self.transport.remote_candidates = []
