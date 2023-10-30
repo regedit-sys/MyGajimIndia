@@ -40,6 +40,7 @@ from nbxmpp.protocol import Iq
 from nbxmpp.structs import IqProperties
 from nbxmpp.structs import StanzaHandler
 
+from gajim.common import app
 from gajim.common import helpers
 from gajim.common import types
 from gajim.common.file_props import FileProp
@@ -163,7 +164,11 @@ class Jingle(BaseModule):
         raise nbxmpp.NodeProcessed
 
     def get_av_options(self, *, jid: str) -> JingleRTPOptions:
-        return JingleRTPOptions()
+        module = self._con.get_module('Contacts')
+        contact = module.get_contact(jid)
+        return JingleRTPOptions(
+            dtls=app.is_installed('AV_DTLS') and contact.supports(Namespace.JINGLE_DTLS),
+        )
 
     def upgrade_av(self, *, session: JingleSession, media: set[JingleRTPMedia]):
         for c in media - session.get_media():
