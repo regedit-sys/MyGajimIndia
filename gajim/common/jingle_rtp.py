@@ -75,6 +75,8 @@ _fs_codec_props = (
     'optional_params',
 )
 
+NAMESPACE_RTCP_FB = 'urn:xmpp:jingle:apps:rtp:rtcp-fb:0'
+
 
 def dump_gobject(obj) -> str:
     if isinstance(obj, GObject.GEnum):
@@ -98,6 +100,8 @@ def dump_codec(codec: Farstream.Codec) -> str:
 class CodecKey:
     payload_type: frozenset[(str, str)]
     parameters: frozenset[(str, str)]
+    rtcp_fb: frozenset[frozenset[(str, str)]]
+    rtcp_fb_trr_int: int|None
 
     @classmethod
     def from_node(cls, node: nbxmpp.Node) -> CodecKey:
@@ -115,12 +119,8 @@ class CodecKey:
             in node.attrs.items()
         )
 
-        def parse_children(node: nbxmpp.Node) -> Generator[tuple[str, str]]:
-            for child in node.getChildren():
-                if child.getName() != 'parameter':
-                    e = RuntimeError(f'wrong payload parameter node name: {child.getName()}')
-                    e.add_note(str(child))
-                    raise e
+        def parse_parameters(node: nbxmpp.Node) -> Generator[tuple[str, str]]:
+            for child in node.getTags('parameter'):
                 if child.attrs.keys() != {'name', 'value'}:
                     e = RuntimeError(f'wrong payload parameter attrs: {child.attrs}')
                     e.add_note(str(child))
@@ -130,11 +130,26 @@ class CodecKey:
                     e.add_note(str(child))
                     raise e
                 yield child.attrs['name'], child.attrs['value']
-        parameters = frozenset(parse_children(node))
+        parameters = frozenset(parse_parameters(node))
+
+        def parse_rtcp_fb(node: nbxmpp.Node) -> Generator[frozenset[tuple[str, str]]]:
+            for child in node.getTags('rtcp-fb', namespace=NAMESPACE_RTCP_FB):
+                yield frozenset(
+                    (k, v)
+                    for k, v
+                    in child.attrs.items()
+                )
+        rtcp_fb = frozenset(parse_rtcp_fb(node))
+
+        rtcp_fb_trr_int = None
+        for child in node.getTags('rtcp-fb-trr-int', namespace=NAMESPACE_RTCP_FB):
+            rtcp_fb_trr_int = int(child.attrs['value'])
 
         return cls(
             payload_type=payload_type,
             parameters=parameters,
+            rtcp_fb=rtcp_fb,
+            rtcp_fb_trr_int=rtcp_fb_trr_int,
         )
 
     def __str__(self):
@@ -155,6 +170,79 @@ class CodecKey:
 
 
 JingleRTPMedia: TypeAlias = Literal['audio', 'video']
+
+
+@attrs.define(kw_only=True)
+class RtcpFeedbackItem:
+    type: str|None
+    subtype: str|None
+    extra_params: dict[str, str]
+
+    def get_fs_type(self) -> str:
+        return self.type if self.type is not None else ''
+
+    def get_fs_subtype(self) -> str:
+        return self.subtype if self.subtype is not None else ''
+
+    def get_fs_extra_params(self) -> str:
+        return ' '.join(
+            f'{k}={v}'
+            for k, v
+            in self.extra_params.items()
+        )
+
+    def get_node(self) -> nbxmpp.Node:
+        attrs = dict()
+        if self.type is not None:
+            attrs['type'] = self.type
+        if self.subtype is not None:
+            attrs['subtype'] = self.subtype
+        attrs.update(self.extra_params)
+        node = nbxmpp.Node(
+            tag='rtcp-fb',
+            attrs=attrs,
+        )
+        node.setNamespace(NAMESPACE_RTCP_FB)
+        return node
+
+    @classmethod
+    def from_node(cls, node: nbxmpp.Node) -> RtcpFeedbackItem:
+        if node.getName() != 'rtcp-fb':
+            e = RuntimeError(f'wrong rtcp-fb node name: {node.getName()}')
+            e.add_note(str(node))
+            raise e
+        if node.getNamespace() != NAMESPACE_RTCP_FB:
+            e = RuntimeError(f'wrong rtcp-fb node namespace: {node.getNamespace()}')
+            e.add_note(str(node))
+            raise e
+        node_attrs = node.getAttrs()
+        type = node_attrs.pop('type', None)
+        subtype = node_attrs.pop('subtype', None)
+        extra_params = node_attrs
+        return cls(
+            type=type,
+            subtype=subtype,
+            extra_params=extra_params,
+        )
+
+    @classmethod
+    def from_farstream(cls, param: Farstream.FeedbackParameter) -> RtcpFeedbackItem:
+        type = param.type or ''
+        subtype = param.subtype or ''
+        extra_params = {
+            k: v
+            for k, v
+            in (
+                item.split('=', maxsplit=1)
+                for item
+                in param.extra_params.split(' ')
+            )
+        }
+        return cls(
+            type=type,
+            subtype=subtype,
+            extra_params=extra_params,
+        )
 
 
 @attrs.define(kw_only=True)
@@ -720,6 +808,14 @@ class JingleRTPContent(JingleContent):
         print(f"XXX: content({id(self):#x}).__on_remote_codecs()")
         description = content.getTag('description')
         codecs: list[Farstream.Codec] = []
+
+        # global feedback items per XEP 0293
+        # TODO: we have no way to track global feedback items,
+        #       yet we MUST return them as-is (i. e. in form of global feedback items)
+        feedback_params: list[RtcpFeedbackItem] = []
+        for param in description.iterTags('rtcp-fb', namespace=NAMESPACE_RTCP_FB):
+            feedback_params.append(RtcpFeedbackItem.from_node(param))
+
         for codec in description.iterTags('payload-type'):
             print(f"XXX: got codec (tag): {codec}")
             if not codec['id'] or not codec['name'] or not codec['clockrate']:
@@ -735,6 +831,18 @@ class JingleRTPContent(JingleContent):
             for param in codec.iterTags('parameter'):
                 farstream_codec.add_optional_parameter(
                     param['name'], str(param['value']))
+            for i in feedback_params:
+                farstream_codec.add_feedback_parameter(
+                    i.get_fs_type(), i.get_fs_type(), i.get_fs_extra_params()
+                )
+            for param in codec.iterTags('rtcp-fb'):
+                i = RtcpFeedbackItem.from_node(param)
+                farstream_codec.add_feedback_parameter(
+                    i.get_fs_type(), i.get_fs_type(), i.get_fs_extra_params()
+                )
+            for param in codec.iterTags('rtcp-fb-trr-int'):
+                farstream_codec.minimum_reporting_interval = \
+                    int(param.attrs['value'])
             codecs.append(farstream_codec)
         for codec in codecs:
             print(f"XXX: got codec (farstream): {dump_codec(codec)}")
@@ -757,12 +865,23 @@ class JingleRTPContent(JingleContent):
                 attrs['channels'] = codec.channels
             if codec.clock_rate:
                 attrs['clockrate'] = codec.clock_rate
+            payload = []
             if codec.optional_params:
-                payload = [nbxmpp.Node('parameter',
-                                       {'name': p.name, 'value': p.value})
-                           for p in codec.optional_params]
-            else:
-                payload = []
+                payload += [nbxmpp.Node('parameter',
+                                        {'name': p.name, 'value': p.value})
+                            for p in codec.optional_params]
+            if codec.feedback_params:
+                payload += [
+                    RtcpFeedbackItem.from_farstream(param).get_node()
+                    for param
+                    in codec.feedback_params
+                ]
+            if codec.minimum_reporting_interval != GLib.MAXUINT:
+                node = nbxmpp.Node('rtcp-fb-trr-int',
+                                   { 'value': str(codec.minimum_reporting_interval) })
+                node.setNamespace(NAMESPACE_RTCP_FB)
+                payload.append(node)
+
             yield nbxmpp.Node('payload-type', attrs, payload)
 
     def __stop(self, *args: Any) -> None:
