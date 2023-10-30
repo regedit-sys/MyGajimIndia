@@ -173,6 +173,7 @@ class JingleRTPContent(JingleContent):
         # Instead, it should be established after session-accept!
         if self.sent:
             self.p2pstream.add_remote_candidates(self.transport.remote_candidates)
+            self.transport.remote_candidates = []
 
     def batch_dtmf(self, events: list[str]) -> None:
         '''
