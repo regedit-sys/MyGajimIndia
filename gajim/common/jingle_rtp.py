@@ -243,6 +243,8 @@ class JingleRTPContent(JingleContent):
             ('error-no', str),
             ('error-msg', str),
         ),
+        'farstream-local-candidates-prepared': (),
+        'farstream-codecs-changed': (),
     }
     _gst_error_fields: ClassVar[tuple[str]] = (
         'gerror',
