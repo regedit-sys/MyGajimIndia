@@ -22,6 +22,7 @@ from typing import Any
 from typing import TypeAlias
 from typing import Literal
 from typing import ClassVar
+from typing import Generator
 from typing import Iterable
 
 import os
@@ -93,6 +94,66 @@ def dump_codec(codec: Farstream.Codec) -> str:
     return f'<Farstream.Codec {props_str}>'
 
 
+@attrs.define(kw_only=True, frozen=True)
+class CodecKey:
+    payload_type: frozenset[(str, str)]
+    parameters: frozenset[(str, str)]
+
+    @classmethod
+    def from_node(cls, node: nbxmpp.Node) -> CodecKey:
+        if node.getName() != 'payload-type':
+            e = RuntimeError(f'wrong payload-type node name: {node.getName()}')
+            e.add_note(str(node))
+            raise e
+        if node.data:
+            e = RuntimeError(f'wrong payload-type node (has data)')
+            e.add_note(str(node))
+            raise e
+        payload_type = frozenset(
+            (k, v)
+            for k, v
+            in node.attrs.items()
+        )
+
+        def parse_children(node: nbxmpp.Node) -> Generator[tuple[str, str]]:
+            for child in node.getChildren():
+                if child.getName() != 'parameter':
+                    e = RuntimeError(f'wrong payload parameter node name: {child.getName()}')
+                    e.add_note(str(child))
+                    raise e
+                if child.attrs.keys() != {'name', 'value'}:
+                    e = RuntimeError(f'wrong payload parameter attrs: {child.attrs}')
+                    e.add_note(str(child))
+                    raise e
+                if child.data or child.kids:
+                    e = RuntimeError(f'wrong payload parameter node (has data or kids)')
+                    e.add_note(str(child))
+                    raise e
+                yield child.attrs['name'], child.attrs['value']
+        parameters = frozenset(parse_children(node))
+
+        return cls(
+            payload_type=payload_type,
+            parameters=parameters,
+        )
+
+    def __str__(self):
+        payload_str = ' '.join(
+            f'{k}={v}'
+            for k, v
+            in sorted(self.payload_type)
+        )
+        parameters_str = ' '.join(
+            f'{k}={v}'
+            for k, v
+            in sorted(self.parameters)
+        )
+        if parameters_str:
+            return f'<CodecKey {payload_str} [{parameters_str}]>'
+        else:
+            return f'<CodecKey {payload_str}>'
+
+
 JingleRTPMedia: TypeAlias = Literal['audio', 'video']
 
 
@@ -119,6 +180,8 @@ class JingleRTPContent(JingleContent):
     peer_tls: TlsCertificate | None
 
     available_gst_plugins: list[str]
+
+    own_codecs: set[CodecKey]
 
     def __init__(self,
                  session: JingleSession,
@@ -155,6 +218,8 @@ class JingleRTPContent(JingleContent):
         self.peer_tls = None
 
         self.available_gst_plugins: list[str] = []
+
+        self.own_codecs = set()
 
         self.callbacks['session-initiate'] += [self.__on_remote_codecs]
         self.callbacks['content-add'] += [self.__on_remote_codecs]
@@ -403,10 +468,27 @@ class JingleRTPContent(JingleContent):
     def stop_dtmf(self) -> None:
         self.p2psession.stop_telephony_event()
 
-    def _fill_content(self, content: nbxmpp.Node) -> None:
-        content.addChild(Namespace.JINGLE_RTP + ' description',
-                         attrs={'media': self.media},
-                         payload=list(self.iter_codecs()))
+    def _fill_content(self, content: nbxmpp.Node, *, is_description_info: bool = False) -> None:
+        codecs = {
+            CodecKey.from_node(codec): codec
+            for codec
+            in self.iter_codecs()
+        }
+        if is_description_info:
+            codecs_payload = [
+                node
+                for tag, node
+                in codecs.items()
+                if tag not in self.own_codecs
+            ]
+        else:
+            codecs_payload = list(codecs.values())
+        self.own_codecs = set(codecs.keys())
+
+        if codecs_payload:
+            content.addChild(Namespace.JINGLE_RTP + ' description',
+                             attrs={'media': self.media},
+                             payload=codecs_payload)
 
     def _setup_funnel(self) -> None:
         print(f"XXX: content({id(self):#x})._setup_funnel()")

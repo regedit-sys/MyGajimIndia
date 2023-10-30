@@ -243,7 +243,9 @@ class JingleContent:
 
     def send_description_info(self) -> None:
         content = self.__content()
-        self._fill_content(content)
+        self._fill_content(content, is_description_info=True)
+        if not content.kids:
+            return
         self.session.send_description_info(content)
 
     def __fill_jingle_stanza(self,
@@ -255,7 +257,7 @@ class JingleContent:
         '''
         Add our things to session-initiate stanza
         '''
-        self._fill_content(content)
+        self._fill_content(content, is_description_info=False)
         self.sent = True
         content.addChild(node=self.transport.make_transport())
         print(f"XXX: content({id(self):#x}.__fill_jingle_stanza(): sent=True")

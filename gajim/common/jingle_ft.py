@@ -262,7 +262,7 @@ class JingleFileTransfer(JingleContent):
                                    ) -> None:
         pass
 
-    def _fill_content(self, content: nbxmpp.Node) -> None:
+    def _fill_content(self, content: nbxmpp.Node, *, is_description_info: bool = False) -> None:
         description_node = nbxmpp.simplexml.Node(
             tag=Namespace.JINGLE_FILE_TRANSFER_5 + ' description')
         file_tag = description_node.setTag('file')
