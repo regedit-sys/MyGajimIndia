@@ -469,26 +469,41 @@ class JingleRTPContent(JingleContent):
         self.p2psession.stop_telephony_event()
 
     def _fill_content(self, content: nbxmpp.Node, *, is_description_info: bool = False) -> None:
+        print(f"XXX: content({id(self):#x}._fill_content(is_description_info={is_description_info})")
         codecs = {
             CodecKey.from_node(codec): codec
             for codec
             in self.iter_codecs()
         }
         if is_description_info:
+            print(f"XXX: old codecs:")
+            for k in sorted(self.own_codecs, key=str):
+                print(f"XXX:  - {k}")
+            print(f"XXX: new codecs:")
+            for k, v in sorted(codecs.items(), key=lambda item: str(item[0])):
+                print(f"XXX:  - {k} = {v}")
             codecs_payload = [
                 node
                 for tag, node
                 in codecs.items()
                 if tag not in self.own_codecs
             ]
+            print(f"XXX: sending codecs:")
+            for v in codecs_payload:
+                print(f"XXX:  - {v}")
         else:
             codecs_payload = list(codecs.values())
         self.own_codecs = set(codecs.keys())
+
+        for node in codecs_payload:
+            print(f"XXX: sending codec: {node}")
 
         if codecs_payload:
             content.addChild(Namespace.JINGLE_RTP + ' description',
                              attrs={'media': self.media},
                              payload=codecs_payload)
+        else:
+            print(f"XXX: no changed codecs, not appending description node")
 
     def _setup_funnel(self) -> None:
         print(f"XXX: content({id(self):#x})._setup_funnel()")

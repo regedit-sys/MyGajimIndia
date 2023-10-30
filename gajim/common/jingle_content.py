@@ -245,6 +245,7 @@ class JingleContent:
         content = self.__content()
         self._fill_content(content, is_description_info=True)
         if not content.kids:
+            print(f"XXX: content({id(self):#X}.send_description_info(): not sending empty description-info")
             return
         self.session.send_description_info(content)
 
