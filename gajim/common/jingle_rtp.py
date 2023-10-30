@@ -687,12 +687,11 @@ class JingleRTPContent(JingleContent):
             elif name == 'farstream-codecs-changed':
                 if self.sent and self.p2psession.props.codecs_without_config:
                     self.send_description_info()
-                    if self.transport.remote_candidates:
+                    if self.transport.all_remote_candidates:
                         # those lines MUST be done after we get info on our
                         # codecs
                         self.p2pstream.add_remote_candidates(
-                            self.transport.remote_candidates)
-                        self.transport.remote_candidates = []
+                            self.transport.all_remote_candidates)
                         self.p2pstream.set_property(
                             'direction',
                             Farstream.StreamDirection.BOTH)

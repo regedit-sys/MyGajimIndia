@@ -139,11 +139,12 @@ class JingleTransport:
     '''
 
     __slots__ = ['type_', 'candidates', 'remote_candidates', 'connection',
-                 'file_props', 'ourjid', 'sid']
+                 'file_props', 'ourjid', 'sid', 'all_remote_candidates']
 
     type_: TransportType
     candidates: list[dict[str, Any]]
     remote_candidates: list[Any]
+    all_remote_candidates: list[Any]
 
     connection: Client | None
     file_props: FileProp | None
@@ -154,6 +155,7 @@ class JingleTransport:
         self.type_ = type_
         self.candidates = []
         self.remote_candidates = []
+        self.all_remote_candidates = []
 
         self.connection = None
         self.file_props = None
@@ -638,6 +640,7 @@ class JingleTransportICEUDP(JingleTransport):
                                                 username, password, ttl)
 
             self.remote_candidates.append(cand)
+            self.all_remote_candidates.append(cand)
 
 
 transports[Namespace.JINGLE_ICE_UDP] = lambda _: JingleTransportICEUDP
