@@ -434,7 +434,7 @@ class JingleRTPContent(JingleContent):
         # pidgin and telepathy-gabble don't follow the XEP, and it won't work
         # due to bad controlling-mode
 
-        params = {'controlling-mode': self.session.weinitiate, 'debug': False}
+        params = {'controlling-mode': self.session.weinitiate, 'debug': False, 'ice-tcp': False}
         if app.settings.get('use_stun_server'):
             stun_server = app.settings.get('stun_server')
             if stun_server:
