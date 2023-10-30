@@ -622,6 +622,8 @@ class JingleRTPContent(JingleContent):
 
     def destroy(self) -> None:
         JingleContent.destroy(self)
+        if self.p2psession and self.dtls_ready():
+            self.p2psession.disconnect_by_func(self._on_peer_pem)
         if self.p2pstream:
             self.p2pstream.disconnect_by_func(self._on_src_pad_added)
         if self.pipeline:
