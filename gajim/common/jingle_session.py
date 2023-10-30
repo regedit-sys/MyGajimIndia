@@ -490,6 +490,13 @@ class JingleSession:
                    error: nbxmpp.Node,
                    action: str
                    ) -> None:
+        print('\n'.join((
+            f'XXX: session.__on_error:',
+            f'  - action: {action}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - error: {error}',
+        )))
         # FIXME
         text = error.getTagData('text')
         error_name = None
@@ -792,6 +799,13 @@ class JingleSession:
                                error: nbxmpp.Node | None,
                                action: str
                                ) -> None:
+        print('\n'.join((
+            f'XXX: session.__on_session_terminate:',
+            f'  - action: {action}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - error: {error}',
+        )))
         self.connection.get_module('Jingle').delete_jingle_session(self.sid)
         reason, text = self.__reason_from_stanza(jingle)
         if reason not in ('success', 'cancel', 'decline'):
@@ -930,6 +944,15 @@ class JingleSession:
             err.setTag(jingle_error, namespace=Namespace.JINGLE_ERRORS)
         if text:
             err.setTagData('text', text)
+        print('\n'.join((
+            f'XXX: session.__send_error:',
+            f'  - err_stanza: {err_stanza}',
+            f'  - stanza: {stanza}',
+            f'  - jingle_error: {jingle_error}',
+            f'  - error: {error}',
+            f'  - text: {text}',
+            f'  - type: {type_}',
+        )))
         self.connection.connection.send(err_stanza)
         self.__dispatch_error(jingle_error or error, text, type_)
 
@@ -998,6 +1021,14 @@ class JingleSession:
             text = f'{reason_text} ({text})'
         else:
             text = reason_text
+        print('\n'.join((
+            f'XXX: session._session_terminate:',
+            f'  - reason: {reason}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - reason_text: {reason_text}',
+            f'  - text: {text}',
+        )))
         self.connection.get_module('Jingle').delete_jingle_session(self.sid)
         self._raise_event('jingle-disconnected-received',
                           media=None,
