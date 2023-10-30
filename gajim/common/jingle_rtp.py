@@ -431,12 +431,13 @@ class JingleRTPContent(JingleContent):
         '''
         Get peer codecs from what we get from peer
         '''
+        description = content.getTag('description')
         codecs: list[Farstream.Codec] = []
-        for codec in content.getTag('description').iterTags('payload-type'):
+        for codec in description.iterTags('payload-type'):
             if not codec['id'] or not codec['name'] or not codec['clockrate']:
                 # ignore invalid payload-types
                 continue
-            farstream_codec = Farstream.Codec.new(
+            farstream_codec: Farstream.Codec = Farstream.Codec.new(
                 int(codec['id']),
                 codec['name'],
                 self.farstream_media,
@@ -458,7 +459,7 @@ class JingleRTPContent(JingleContent):
                 raise FailedApplication
 
     def iter_codecs(self) -> Iterator[nbxmpp.Node]:
-        codecs = self.p2psession.props.codecs_without_config
+        codecs: list[Farstream.Codec] = self.p2psession.props.codecs_without_config
         for codec in codecs:
             attrs = {
                 'name': codec.encoding_name,
