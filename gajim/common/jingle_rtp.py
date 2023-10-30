@@ -21,6 +21,8 @@ from __future__ import annotations
 from typing import Any
 from typing import TypeAlias
 from typing import Literal
+from typing import ClassVar
+from typing import Iterable
 
 import logging
 import socket
@@ -236,11 +238,44 @@ class JingleRTPContent(JingleContent):
             self._setup_funnel()
         pad.link(self.funnel.get_request_pad('sink_%u'))
 
+    _gst_message_fields: ClassVar[dict[str, Iterable[tuple[str, Callable[[Any], str]]]]] = {
+        'farstream-error': (
+            ('error-no', str),
+            ('error-msg', str),
+        ),
+    }
+    _gst_error_fields: ClassVar[tuple[str]] = (
+        'gerror',
+        'debug',
+    )
+
     def _on_gst_message(self, _bus: Gst.Bus, message: Gst.Message) -> None:
         if message.type == Gst.MessageType.ELEMENT:
-            name = message.get_structure().get_name()
-            message_string = message.get_structure().to_string()
-            log.debug('gst element message: %s', message_string)
+            structure = message.get_structure()
+            name = structure.get_name()
+
+            # determine at which level to print the message
+            log_fn = log.error if 'error' in name else log.info
+
+            # determine which fields to print, otherwise print the whole structure
+            fields = [
+                ('name', name)
+            ]
+            if (field_names := self._gst_message_fields.get(name)) is not None:
+                fields += [
+                    (k, conv(structure.get_value(k)))
+                    for k, conv
+                    in field_names
+                ]
+            else:
+                fields += [
+                    ('value', structure.to_string())
+                ]
+
+            log_fn(f"GStreamer message:")
+            for k, v in fields:
+                log_fn(f"  - {k}: {v}")
+
             if name == 'farstream-new-active-candidate-pair':
                 pass
             elif name == 'farstream-recv-codecs-changed':
@@ -275,18 +310,27 @@ class JingleRTPContent(JingleContent):
                     reason.setTag('failed-transport')
                     self.session.remove_content(self.creator, self.name, reason)
             elif name == 'farstream-error':
-                log.error('Farstream error #%d!\nMessage: %s',
-                          message.get_structure().get_value('error-no'),
-                          message.get_structure().get_value('error-msg'))
+                pass
 
         elif message.type == Gst.MessageType.ERROR:
+            structure = message.get_structure()
+
+            # determine which fields to print
+            fields = [
+                ('name', structure.get_name())
+            ] + [
+                (k, structure.get_value(k))
+                for k
+                in self._gst_error_fields
+            ]
+
+            log.error(f"Gstreamer error:")
+            for k, v in fields:
+                log.error(f"  - {k}: {v}")
+
             # TODO: Fix it to fallback to videotestsrc anytime an error occur,
             # or raise an error, Jingle way
             # or maybe one-sided stream?
-            gerror_msg = message.get_structure().get_value('gerror')
-            debug_msg = message.get_structure().get_value('debug')
-            log.error(gerror_msg)
-            log.error(debug_msg)
             sink_pad = self.p2psession.get_property('sink-pad')
 
             # Remove old source
