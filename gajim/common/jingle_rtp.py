@@ -64,7 +64,7 @@ JingleRTPMedia: TypeAlias = Literal['audio', 'video']
 
 @attrs.define(kw_only=True)
 class JingleRTPOptions:
-    pass
+    dtls: bool = False
 
 
 class JingleRTPContent(JingleContent):
