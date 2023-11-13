@@ -474,6 +474,7 @@ class JingleRTPContent(JingleContent):
         self.p2pstream = self.p2psession.new_stream(
             participant,
             Farstream.StreamDirection.BOTH)
+        self.p2pstream.set_property('send-rtcp-mux', True)
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
 
@@ -615,6 +616,10 @@ class JingleRTPContent(JingleContent):
             print(f"XXX: sending codec: {node}")
 
         if codecs_payload:
+            codecs_payload.append(
+                nbxmpp.Node('rtcp-mux')
+            )
+
             content.addChild(Namespace.JINGLE_RTP + ' description',
                              attrs={'media': self.media},
                              payload=codecs_payload)
