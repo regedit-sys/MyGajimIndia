@@ -344,13 +344,13 @@ modules:
       - pip3 install --no-build-isolation .
     sources:
       - type: git
-        url: https://dev.gajim.org/intelfx/python-nbxmpp.git
+        path: /home/intelfx/devel/ext/python-nbxmpp
         branch: work/build
 
   - name: gstreamer
     sources:
       - type: git
-        url: https://gitlab.freedesktop.org/intelfx/gstreamer.git
+        path: /home/intelfx/devel/ext/gstreamer
         branch: work/dtls-srtp-1.22
       - type: git
         url: https://gitlab.freedesktop.org/libnice/libnice.git
@@ -465,7 +465,7 @@ modules:
   - name: farstream
     sources:
       - type: git
-        url: https://gitlab.freedesktop.org/intelfx/farstream.git
+        path: /home/intelfx/devel/ext/farstream
         branch: work/dtls-srtp
 
   - name: gajim
@@ -480,7 +480,7 @@ modules:
       - chmod 755 /app/bin/gajim-devel
     sources:
       - type: git
-        url: https://dev.gajim.org/intelfx/gajim.git
+        path: /home/intelfx/devel/ext/gajim
         branch: work/dtls-srtp
       - type: file
         path: app-overrides.json
