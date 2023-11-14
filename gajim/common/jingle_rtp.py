@@ -118,8 +118,6 @@ class JingleRTPContent(JingleContent):
         params = {'controlling-mode': self.session.weinitiate, 'debug': False}
         if app.settings.get('use_stun_server'):
             stun_server = app.settings.get('stun_server')
-            if not stun_server and self.session.connection._stun_servers:
-                stun_server = self.session.connection._stun_servers[0]['host']
             if stun_server:
                 try:
                     ip = socket.getaddrinfo(stun_server, 0, socket.AF_UNSPEC,
