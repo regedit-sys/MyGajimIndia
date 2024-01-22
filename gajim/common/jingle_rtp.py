@@ -291,6 +291,8 @@ class JingleRTPContent(JingleContent):
     options: JingleRTPOptions
     our_tls: TlsCredentials | None
     peer_tls: TlsCertificate | None
+    got_rtcp_mux: bool
+    sent_rtcp_mux: bool
 
     available_gst_plugins: list[str]
 
@@ -329,6 +331,8 @@ class JingleRTPContent(JingleContent):
 
         self.our_tls = None
         self.peer_tls = None
+        self.got_rtcp_mux = None
+        self.sent_rtcp_mux = None
 
         self.available_gst_plugins: list[str] = []
 
@@ -431,6 +435,11 @@ class JingleRTPContent(JingleContent):
 
         print(f"XXX: content({id(self):#x}).setup_stream()")
 
+        if want_rtcp_mux := self.got_rtcp_mux and self.sent_rtcp_mux:
+            print(f"XXX: rtcp-mux: enabling")
+        else:
+            print(f"XXX: rtcp-mux: NOT enabling ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
+
         # pipeline and bus
         self.pipeline = Gst.Pipeline()
         bus = self.pipeline.get_bus()
@@ -454,6 +463,8 @@ class JingleRTPContent(JingleContent):
             self.p2psession.set_property("dtls-pem", self.our_tls.pem())
             self.p2psession.connect('notify::dtls-peer-pem', self._on_peer_pem)
 
+        self.p2psession.set_property('recv-rtcp-demux', want_rtcp_mux)
+
         participant = self.conference.new_participant()
         # FIXME: Consider a workaround, here...
         # pidgin and telepathy-gabble don't follow the XEP, and it won't work
@@ -474,7 +485,7 @@ class JingleRTPContent(JingleContent):
         self.p2pstream = self.p2psession.new_stream(
             participant,
             Farstream.StreamDirection.BOTH)
-        self.p2pstream.set_property('send-rtcp-mux', True)
+        self.p2pstream.set_property('send-rtcp-mux', want_rtcp_mux)
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
 
@@ -616,9 +627,15 @@ class JingleRTPContent(JingleContent):
             print(f"XXX: sending codec: {node}")
 
         if codecs_payload:
-            codecs_payload.append(
-                nbxmpp.Node('rtcp-mux')
-            )
+            # either True or None
+            if self.got_rtcp_mux is not False and self.sent_rtcp_mux is not False:
+                codecs_payload.append(
+                    nbxmpp.Node('rtcp-mux')
+                )
+                self.sent_rtcp_mux = True
+                print(f"XXX: rtcp-mux: sending")
+            else:
+                print(f"XXX: rtcp-mux: NOT sending ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
 
             content.addChild(Namespace.JINGLE_RTP + ' description',
                              attrs={'media': self.media},
@@ -853,6 +870,18 @@ class JingleRTPContent(JingleContent):
         print(f"XXX: content({id(self):#x}).__on_remote_codecs()")
         description = content.getTag('description')
         codecs: list[Farstream.Codec] = []
+
+        for param in description.iterTags('rtcp-mux'):
+            print(f"XXX: rtcp-mux: received")
+            self.got_rtcp_mux = True
+            break
+        else:
+            # either None or False
+            if not self.got_rtcp_mux:
+                self.got_rtcp_mux = False
+                print(f"XXX: rtcp-mux: NOT received")
+            else:
+                print(f"XXX: rtcp-mux: not received, but we have one already")
 
         # global feedback items per XEP 0293
         # TODO: we have no way to track global feedback items,
