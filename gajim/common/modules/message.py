@@ -66,6 +66,7 @@ class Message(BaseModule):
         self._message_namespaces = {
             Namespace.ROSTERX,
             Namespace.IBB,
+            Namespace.JINGLE_MESSAGE,
         }
 
     def _check_if_unknown_contact(self,
