@@ -353,7 +353,8 @@ modules:
       - pip3 install --no-build-isolation .
     sources:
       - type: git
-        url: https://dev.gajim.org/gajim/python-nbxmpp.git
+        url: https://dev.gajim.org/intelfx/python-nbxmpp.git
+        branch: work/build
 
   - name: gajim
     buildsystem: simple
