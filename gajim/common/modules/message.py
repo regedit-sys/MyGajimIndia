@@ -62,7 +62,11 @@ class Message(BaseModule):
         ]
 
         # XEPs for which this message module should not be executed
-        self._message_namespaces = {Namespace.ROSTERX, Namespace.IBB}
+        # TODO: remove this, filter stanzas positively instead of hardcoding other modules here
+        self._message_namespaces = {
+            Namespace.ROSTERX,
+            Namespace.IBB,
+        }
 
     def _check_if_unknown_contact(self,
                                   _con: types.xmppClient,
