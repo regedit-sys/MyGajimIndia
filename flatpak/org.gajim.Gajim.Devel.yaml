@@ -352,6 +352,8 @@ modules:
       - type: git
         path: /home/intelfx/devel/ext/gstreamer
         branch: work/dtls-srtp-1.22
+        # https://gitlab.freedesktop.org/gstreamer/gst-integration-testsuites.git fails to clone
+        disable-submodules: true
       - type: git
         url: https://gitlab.freedesktop.org/libnice/libnice.git
         tag: "0.1.21"
