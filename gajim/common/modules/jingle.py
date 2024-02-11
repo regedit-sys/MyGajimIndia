@@ -93,6 +93,13 @@ class Jingle(BaseModule):
             self._sessions[sid].callbacks = []
             del self._sessions[sid]
 
+    def collect_jingle_session(self, sid: str) -> None:
+        if (
+                sid in self._sessions and
+                self._sessions[sid].state == JingleStates.ENDED
+        ):
+            self.delete_jingle_session(sid)
+
     def _on_jingle_iq(self,
                       _con: types.xmppClient,
                       stanza: Iq,
@@ -151,9 +158,7 @@ class Jingle(BaseModule):
         self._sessions[sid].on_stanza(stanza)
 
         # Delete invalid/unneeded sessions
-        if (sid in self._sessions and
-                self._sessions[sid].state == JingleStates.ENDED):
-            self.delete_jingle_session(sid)
+        self.collect_jingle_session(sid)
         raise nbxmpp.NodeProcessed
 
     def upgrade_av(self, *, session: JingleSession, media: set[JingleRTPMedia]):
