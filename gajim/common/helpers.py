@@ -545,7 +545,7 @@ def get_full_jid_from_iq(iq_obj: Iq) -> str | None:
     jid = iq_obj.getFrom()
     if jid is None:
         return None
-    return parse_jid(str(iq_obj.getFrom()))
+    return parse_jid(jid)
 
 
 def get_jid_from_iq(iq_obj: Iq) -> str | None:
