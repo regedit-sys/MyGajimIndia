@@ -203,8 +203,11 @@ class ChatStack(Gtk.Stack, EventHelper):
         self._chat_control.switch_contact(self._current_contact)
         self._message_action_box.switch_contact(self._current_contact)
 
-        self._update_base_actions(self._current_contact)
-
+        # connect signals
+        self._current_contact.multi_connect({
+            'presence-update': self._on_contact_update,
+            'caps-update': self._on_contact_update
+        })
         if isinstance(self._current_contact, GroupchatContact):
             self._current_contact.multi_connect({
                 'user-joined': self._on_user_joined,
@@ -218,6 +221,11 @@ class ChatStack(Gtk.Stack, EventHelper):
                 'room-join-failed': self._on_room_join_failed,
                 'room-config-failed': self._on_room_config_failed,
             })
+
+        # update state
+        self._update_base_actions(self._current_contact)
+
+        if isinstance(self._current_contact, GroupchatContact):
             self._update_group_chat_actions(self._current_contact)
 
         elif isinstance(self._current_contact, GroupchatParticipant):
@@ -351,6 +359,26 @@ class ChatStack(Gtk.Stack, EventHelper):
             return
 
         self._update_group_chat_actions(self._current_contact)
+
+    def _on_contact_update(
+        self,
+        contact: BareContact,
+        _signal_name: str
+    ) -> None:
+        if self._current_contact is None:
+            return
+
+        if self._current_contact != contact:
+            return
+
+        self._update_base_actions(self._current_contact)
+
+        if isinstance(self._current_contact, GroupchatContact):
+            self._update_group_chat_actions(self._current_contact)
+        elif isinstance(self._current_contact, GroupchatParticipant):
+            self._update_participant_actions(self._current_contact)
+        else:
+            self._update_chat_actions(self._current_contact)
 
     def _on_account_state(
         self,
