@@ -293,6 +293,7 @@ class JingleRTPContent(JingleContent):
     peer_tls: TlsCertificate | None
     got_rtcp_mux: bool
     sent_rtcp_mux: bool
+    completed_rtcp_mux: bool
 
     available_gst_plugins: list[str]
 
@@ -333,6 +334,7 @@ class JingleRTPContent(JingleContent):
         self.peer_tls = None
         self.got_rtcp_mux = None
         self.sent_rtcp_mux = None
+        self.completed_rtcp_mux = None
 
         self.available_gst_plugins: list[str] = []
 
@@ -363,6 +365,31 @@ class JingleRTPContent(JingleContent):
             self.setup_dtls()
 
         self.setup_stream()
+
+    def update_rtcp_mux(self):
+        if self.completed_rtcp_mux:
+            return
+        if not self.p2psession or not self.p2pstream:
+            return
+
+        # Technically, we should only allow demux if both agreed,
+        # but we are not doing full state tracking anyway
+        if self.got_rtcp_mux:
+            print(f"XXX: rtcp-mux: enabling recv")
+            self.p2psession.set_property('recv-rtcp-demux', True)
+        else:
+            print(f"XXX: rtcp-mux: NOT enabling recv ({self.got_rtcp_mux=}")
+
+        if self.got_rtcp_mux and self.sent_rtcp_mux:
+            print(f"XXX: rtcp-mux: enabling send")
+            self.p2pstream.set_property('send-rtcp-mux', True)
+        else:
+            print(f"XXX: rtcp-mux: NOT enabling send ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
+
+        # if both sides decided, do not return here
+        if self.got_rtcp_mux is not None \
+                and self.sent_rtcp_mux is not None:
+            self.completed_rtcp_mux = True
 
     def dtls_role(self) -> JingleTlsRole:
         if self.wecreated():
@@ -435,11 +462,6 @@ class JingleRTPContent(JingleContent):
 
         print(f"XXX: content({id(self):#x}).setup_stream()")
 
-        if want_rtcp_mux := self.got_rtcp_mux and self.sent_rtcp_mux:
-            print(f"XXX: rtcp-mux: enabling")
-        else:
-            print(f"XXX: rtcp-mux: NOT enabling ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
-
         # pipeline and bus
         self.pipeline = Gst.Pipeline()
         bus = self.pipeline.get_bus()
@@ -463,8 +485,6 @@ class JingleRTPContent(JingleContent):
             self.p2psession.set_property("dtls-pem", self.our_tls.pem())
             self.p2psession.connect('notify::dtls-peer-pem', self._on_peer_pem)
 
-        self.p2psession.set_property('recv-rtcp-demux', want_rtcp_mux)
-
         participant = self.conference.new_participant()
         # FIXME: Consider a workaround, here...
         # pidgin and telepathy-gabble don't follow the XEP, and it won't work
@@ -485,9 +505,16 @@ class JingleRTPContent(JingleContent):
         self.p2pstream = self.p2psession.new_stream(
             participant,
             Farstream.StreamDirection.BOTH)
-        self.p2pstream.set_property('send-rtcp-mux', want_rtcp_mux)
         self.p2pstream.connect('src-pad-added', on_src_pad_added)
         self.p2pstream.set_transmitter_ht('nice', params)
+
+        # FIXME: we need to set this (at least the send-rtcp-mux part) before
+        #        creating the transmitter and gathering candidates, but this
+        #        call is a no-op at this stage because we can only decide once
+        #        both peers exchanged their contents (which always happens later
+        #        because setup and thus setup_stream() is called when adding
+        #        the content prior to running the state machine)
+        self.update_rtcp_mux()
 
     def _debug_gst(self):
         if 'GST_DEBUG' in os.environ:
@@ -634,8 +661,12 @@ class JingleRTPContent(JingleContent):
                 )
                 self.sent_rtcp_mux = True
                 print(f"XXX: rtcp-mux: sending")
-            else:
+            elif self.got_rtcp_mux is False:
+                self.sent_rtcp_mux = False
                 print(f"XXX: rtcp-mux: NOT sending ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
+            else:
+                print(f"XXX: rtcp-mux: NOT sending, deferring ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
+            self.update_rtcp_mux()
 
             content.addChild(Namespace.JINGLE_RTP + ' description',
                              attrs={'media': self.media},
@@ -877,9 +908,11 @@ class JingleRTPContent(JingleContent):
             break
         else:
             # either None or False
-            if not self.got_rtcp_mux:
+            if not self.got_rtcp_mux and self.sent_rtcp_mux:
+                print(f"XXX: rtcp-mux: NOT received ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
                 self.got_rtcp_mux = False
-                print(f"XXX: rtcp-mux: NOT received")
+            elif not self.got_rtcp_mux:
+                print(f"XXX: rtcp-mux: NOT received, waiting ({self.got_rtcp_mux=}, {self.sent_rtcp_mux=})")
             else:
                 print(f"XXX: rtcp-mux: not received, but we have one already")
 
@@ -925,6 +958,7 @@ class JingleRTPContent(JingleContent):
                 self.p2pstream.set_remote_codecs(codecs)
             except GLib.Error:
                 raise FailedApplication
+        self.update_rtcp_mux()
 
     def iter_codecs(self) -> Iterator[nbxmpp.Node]:
         print(f"XXX: content({id(self):#x}).iter_codecs()")
