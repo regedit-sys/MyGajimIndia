@@ -65,9 +65,8 @@ class CallRow(BaseRow):
         if db_message is not None:
             assert db_message.additional_data is not None
             sid = db_message.additional_data.get_value('gajim', 'sid')
-            module = self._client.get_module('Jingle')
-            self._session = module.get_jingle_session(
-                str(self._contact.jid), sid)
+            self._session = self._client.get_module('Jingle').get_jingle_session(
+                sid=sid)
             self.log_line_id = db_message.log_line_id
 
         self._avatar_placeholder = Gtk.Box()
@@ -96,7 +95,7 @@ class CallRow(BaseRow):
         self._decline_button.set_sensitive(False)
         if self._event is not None:
             session = self._client.get_module('Jingle').get_jingle_session(
-                self._event.fjid, self._event.sid)
+                sid=self._event.sid)
             if session is not None:
                 app.call_manager.accept_call(session)
         else:
@@ -108,7 +107,7 @@ class CallRow(BaseRow):
         self._accept_button.set_sensitive(False)
         if self._event is not None:
             session = self._client.get_module('Jingle').get_jingle_session(
-                self._event.fjid, self._event.sid)
+                sid=self._event.sid)
             if session is not None:
                 app.call_manager.decline_call(session)
         else:

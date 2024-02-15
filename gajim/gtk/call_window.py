@@ -270,7 +270,7 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
             self._ui.outgoing_viewport.add(self._video_widget_self)
 
             session = self._client.get_module('Jingle').get_jingle_session(
-                str(self._resource_contact.jid), event.video_sid)
+                sid=event.video_sid)
             assert session is not None
             content = session.get_content('video')
             assert isinstance(content, JingleVideo)

@@ -101,8 +101,7 @@ class CallManager(EventHelper):
                              event: events.JingleConnectedReceived
                              ) -> None:
         client = app.get_client(event.account)
-        session = client.get_module('Jingle').get_jingle_session(
-            event.fjid, event.sid)
+        session = client.get_module('Jingle').get_jingle_session(sid=event.sid)
         if session is None:
             return
 
@@ -246,10 +245,10 @@ class CallManager(EventHelper):
         client = app.get_client(account)
         if jingle_type == 'audio':
             session = client.get_module('Jingle').get_jingle_session(
-                str(full_jid), self._jingle_audio_sid)
+                sid=self._jingle_audio_sid)
         else:
             session = client.get_module('Jingle').get_jingle_session(
-                str(full_jid), self._jingle_video_sid)
+                sid=self._jingle_video_sid)
 
         if session is not None:
             content = session.get_content(jingle_type)
@@ -279,7 +278,7 @@ class CallManager(EventHelper):
                            ) -> JingleAudio | None:
         client = app.get_client(account)
         session = client.get_module('Jingle').get_jingle_session(
-            str(jid), self._jingle_audio_sid)
+            sid=self._jingle_audio_sid)
         if session is None:
             return None
 

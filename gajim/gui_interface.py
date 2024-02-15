@@ -137,7 +137,7 @@ class Interface:
                 # this session
                 client = app.get_client(account)
                 session = client.get_module('Jingle').get_jingle_session(
-                    jid=None, sid=file_props.sid)
+                    sid=file_props.sid)
                 if session:
                     session.end_session()
         else:  # We send a file
@@ -180,7 +180,7 @@ class Interface:
         # End jingle session
         client = app.get_client(account)
         session = client.get_module('Jingle').get_jingle_session(
-            jid=None, sid=file_props.sid)
+            sid=file_props.sid)
         if session:
             session.end_session()
 

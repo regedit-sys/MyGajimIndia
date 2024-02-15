@@ -148,7 +148,7 @@ class Bytestream(BaseModule):
         log.info('send_file_approval: jingle session accept')
 
         session = self._con.get_module('Jingle').get_jingle_session(
-            file_props.sender, file_props.sid)
+            sid=file_props.sid)
         if not session:
             return
         content = None

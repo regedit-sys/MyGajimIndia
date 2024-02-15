@@ -196,7 +196,7 @@ class IBB(BaseModule):
             else:
                 peerjid = file_props.sender
             session = self._con.get_module('Jingle').get_jingle_session(
-                peerjid, file_props.sid, 'file')
+                sid=file_props.sid)
             # According to the xep, the initiator also cancels
             # the jingle session if there are no more files to send using IBB
             if session.weinitiate:

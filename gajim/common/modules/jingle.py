@@ -149,7 +149,7 @@ class Jingle(BaseModule):
 
     def start_av(self, jid: str, try_contents: list[set[JingleRTPMedia]]):
         for c in try_contents:
-            session, session_created = self.get_jingle_session(jid, media_many=c), False
+            session, session_created = self.find_jingle_session(jid=jid, media_many=c), False
             if session is not None:
                 break
         else:
@@ -273,23 +273,23 @@ class Jingle(BaseModule):
         return None
 
     def get_jingle_session(self,
-                           jid: str,
-                           sid: str | None = None,
-                           media: str | None = None,
                            *,
-                           media_many: set[str] | None = None,
+                           sid: str,
                            ) -> JingleSession | None:
         if sid is not None:
             return self._sessions.get(sid)
-        elif media is not None:
-            if media not in ('audio', 'video', 'file'):
-                return None
-            for session in self._sessions.values():
-                if session.peerjid == jid and session.get_content(media):
-                    return session
-        elif media_many is not None:
+        else:
+            raise ValueError(f'Invalid get_jingle_session({sid=}) call')
+
+    def find_jingle_session(self,
+                            *,
+                            jid: str | None = None,
+                            media_many: set[str] | None = None,
+                            ) -> JingleSession | None:
+        if jid is not None and media_many is not None:
             for session in self._sessions.values():
                 if session.peerjid == jid and session.get_media() == media_many:
                     return session
-        else:
             return None
+        else:
+            raise ValueError(f'Invalid find_jingle_session({jid=}, {media_many=}) call')
