@@ -26,21 +26,21 @@ log = logging.getLogger('gajim.c.call_manager')
 
 
 class CallManager(EventHelper):
+    _account: str | None = None
+    _resource_jid: JID | None = None
+
+    _jingle_audio_sid: str | None = None
+    _jingle_video_sid: str | None = None
+
+    _jingle_audio_state: JingleState = JingleState.NULL
+    _jingle_video_state: JingleState = JingleState.NULL
+
+    # Helper for upgrading voice call to voice + video without
+    # having to show a new call row
+    _incoming_video_event: events.JingleRequestReceived | None = None
+
     def __init__(self) -> None:
         EventHelper.__init__(self)
-        self._account: str | None = None
-        self._resource_jid: JID | None = None
-
-        self._jingle_audio_sid: str | None = None
-        self._jingle_video_sid: str | None = None
-
-        self._jingle_audio_state: JingleState = JingleState.NULL
-        self._jingle_video_state: JingleState = JingleState.NULL
-
-        # Helper for upgrading voice call to voice + video without
-        # having to show a new call row
-        self._incoming_video_event: events.JingleRequestReceived | None = None
-
         # pylint: disable=line-too-long
         self.register_events([
             ('jingle-request-received', ged.GUI2, self._on_jingle_request),
