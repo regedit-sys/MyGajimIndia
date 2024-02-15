@@ -132,6 +132,14 @@ class InvalidFormat(Exception):
     pass
 
 
+def ergo(ante, cons) -> bool:
+    return not bool(ante) or bool(cons)
+
+
+def equi(ante, cons) -> bool:
+    return bool(ante) == bool(cons)  # ergo(ante, cons) and ergo(cons, ante)
+
+
 def parse_jid(jidstring: str) -> str:
     try:
         return str(validate_jid(jidstring))
