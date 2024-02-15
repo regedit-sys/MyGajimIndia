@@ -90,9 +90,7 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
 
     def _on_destroy(self, *args: Any) -> None:
         assert isinstance(self._resource_contact, ResourceContact)
-        app.call_manager.stop_call(
-            self._account,
-            self._resource_contact)
+        app.call_manager.stop_call()
 
         self.unregister_events()
         self._ui.dtmf_popover.destroy()
@@ -109,9 +107,7 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
     def _on_end_call_clicked(self, button: Gtk.Button) -> None:
         button.set_sensitive(False)
         assert isinstance(self._resource_contact, ResourceContact)
-        app.call_manager.stop_call(
-            self._account,
-            self._resource_contact)
+        app.call_manager.stop_call()
         self._close_with_timeout(timeout=1)
 
     def _on_enable_video_clicked(self, _button: Gtk.Button) -> None:
@@ -124,29 +120,25 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
                              ) -> None:
         button_id = Gtk.Buildable.get_name(button)
         key = button_id.split('_')[1]
-        app.call_manager.start_dtmf(
-            self._account, self._resource_contact.jid, key)
+        app.call_manager.start_dtmf(key)
 
     def _on_num_button_release(self,
                                _button: Gtk.Button,
                                _event: Gdk.EventButton
                                ) -> None:
-        app.call_manager.stop_dtmf(
-            self._account, self._resource_contact.jid)
+        app.call_manager.stop_dtmf()
 
     def _on_mic_volume_changed(self,
                                _button: Gtk.VolumeButton,
                                value: float
                                ) -> None:
-        app.call_manager.mic_volume_changed(
-            self._account, self._resource_contact.jid, int(value))
+        app.call_manager.mic_volume_changed(int(value))
 
     def _on_output_volume_changed(self,
                                   _button: Gtk.VolumeButton,
                                   value: float
                                   ) -> None:
-        app.call_manager.output_volume_changed(
-            self._account, self._resource_contact.jid, int(value))
+        app.call_manager.output_volume_changed(int(value))
 
     def _on_call_updated(self, event: CallUpdated) -> None:
         if event.jingle_type == 'audio':

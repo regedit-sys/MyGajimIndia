@@ -72,12 +72,12 @@ class CallManager(EventHelper):
             self._set_jingle_state(
                 'audio',
                 JingleState.CONNECTION_RECEIVED,
-                event.sid)
+                sid=event.sid)
         if 'video' in content_types:
             self._set_jingle_state(
                 'video',
                 JingleState.CONNECTION_RECEIVED,
-                event.sid)
+                sid=event.sid)
 
         if self._jingle_audio_state in (
                 JingleState.CONNECTED,
@@ -109,12 +109,12 @@ class CallManager(EventHelper):
             self._set_jingle_state(
                 'audio',
                 JingleState.CONNECTED,
-                event.sid)
+                sid=event.sid)
         if event.media == 'video':
             self._set_jingle_state(
                 'video',
                 JingleState.CONNECTED,
-                event.sid)
+                sid=event.sid)
 
         if not session.accepted:
             session.approve_session()
@@ -127,8 +127,6 @@ class CallManager(EventHelper):
                                 ) -> None:
         if event.media is None:
             self._stop_jingle(
-                event.account,
-                JID.from_string(event.fjid),
                 sid=event.sid,
                 reason=event.reason)
         if event.media == 'audio':
@@ -156,6 +154,7 @@ class CallManager(EventHelper):
     def _set_jingle_state(self,
                           jingle_type: str,
                           state: JingleState,
+                          *,
                           sid: str | None = None,
                           reason: str | None = None
                           ) -> None:
@@ -214,15 +213,14 @@ class CallManager(EventHelper):
                 JID.from_string(self._resource_jid.bare)))
 
     def _stop_jingle(self,
-                     account: str,
-                     full_jid: JID,
+                     *,
                      sid: str | None = None,
                      reason: str | None = None
                      ) -> None:
         if self._jingle_audio_sid and sid in (self._jingle_audio_sid, None):
-            self._close_jingle_content(account, full_jid, 'audio')
+            self._close_jingle_content('audio')
         if self._jingle_video_sid and sid in (self._jingle_video_sid, None):
-            self._close_jingle_content(account, full_jid, 'video')
+            self._close_jingle_content('video')
         if reason is not None:
             log.info('Stopping Jingle: %s', reason)
 
@@ -230,11 +228,14 @@ class CallManager(EventHelper):
         self._resource_jid = None
 
     def _close_jingle_content(self,
-                              account: str,
-                              full_jid: JID,
                               jingle_type: str,
                               shutdown: bool | None = False
                               ) -> None:
+
+        account = self._account
+        if account is None:
+            return
+
         if jingle_type == 'audio':
             if self._jingle_audio_sid is None:
                 return
@@ -272,13 +273,17 @@ class CallManager(EventHelper):
                                audio_sid=self._jingle_audio_sid,
                                video_sid=self._jingle_video_sid))
 
-    def _get_audio_content(self,
-                           account: str,
-                           jid: JID
-                           ) -> JingleAudio | None:
+    def _get_audio_content(self) -> JingleAudio | None:
+        account = self._account
+        if account is None:
+            return
+
+        sid = self._jingle_audio_sid
+        if sid is None:
+            return
+
         client = app.get_client(account)
-        session = client.get_module('Jingle').get_jingle_session(
-            sid=self._jingle_audio_sid)
+        session = client.get_module('Jingle').get_jingle_session(sid=sid)
         if session is None:
             return None
 
@@ -312,8 +317,8 @@ class CallManager(EventHelper):
         if call_type == CallType.VIDEO:
             sid = client.get_module('Jingle').start_audio_video(
                 str(self._resource_jid))
-            self._set_jingle_state('audio', JingleState.CONNECTING, sid)
-            self._set_jingle_state('video', JingleState.CONNECTING, sid)
+            self._set_jingle_state('audio', JingleState.CONNECTING, sid=sid)
+            self._set_jingle_state('video', JingleState.CONNECTING, sid=sid)
             self._store_outgoing_call(account, jid, sid)
             return
 
@@ -322,14 +327,12 @@ class CallManager(EventHelper):
         else:
             sid = client.get_module('Jingle').start_audio(
                 str(self._resource_jid))
-            self._set_jingle_state('audio', JingleState.CONNECTING, sid)
+            self._set_jingle_state('audio', JingleState.CONNECTING, sid=sid)
             self._store_outgoing_call(account, jid, sid)
 
-    def stop_call(self, account: str, contact: types.ResourceContact) -> None:
-        self._close_jingle_content(
-            account, contact.jid, 'audio', shutdown=True)
-        self._close_jingle_content(
-            account, contact.jid, 'video', shutdown=True)
+    def stop_call(self) -> None:
+        self._close_jingle_content('audio', shutdown=True)
+        self._close_jingle_content('video', shutdown=True)
 
         self._account = None
         self._resource_jid = None
@@ -353,10 +356,10 @@ class CallManager(EventHelper):
 
         if audio and not audio.negotiated:
             self._set_jingle_state(
-                'audio', JingleState.CONNECTING, session.sid)
+                'audio', JingleState.CONNECTING, sid=session.sid)
         if video and not video.negotiated:
             self._set_jingle_state(
-                'video', JingleState.CONNECTING, session.sid)
+                'video', JingleState.CONNECTING, sid=session.sid)
 
         if not session.accepted:
             session.approve_session()
@@ -384,24 +387,24 @@ class CallManager(EventHelper):
             if video is not None:
                 session.reject_content('video')
 
-    def start_dtmf(self, account: str, jid: JID, key: str) -> None:
-        content = self._get_audio_content(account, jid)
+    def start_dtmf(self, key: str) -> None:
+        content = self._get_audio_content()
         if content is not None:
             content.start_dtmf(key)
 
-    def stop_dtmf(self, account: str, jid: JID) -> None:
-        content = self._get_audio_content(account, jid)
+    def stop_dtmf(self) -> None:
+        content = self._get_audio_content()
         if content is not None:
             content.stop_dtmf()
 
-    def mic_volume_changed(self, account: str, jid: JID, value: int) -> None:
-        content = self._get_audio_content(account, jid)
+    def mic_volume_changed(self, value: int) -> None:
+        content = self._get_audio_content()
         if content is not None:
             content.set_mic_volume(value / 100)
             app.settings.set('audio_input_volume', value)
 
-    def output_volume_changed(self, account: str, jid: JID, value: int) -> None:
-        content = self._get_audio_content(account, jid)
+    def output_volume_changed(self, value: int) -> None:
+        content = self._get_audio_content()
         if content is not None:
             content.set_out_volume(value / 100)
             app.settings.set('audio_output_volume', value)
