@@ -45,6 +45,8 @@ if TYPE_CHECKING:
 
     from gajim.gtk.css_config import CSSConfig
 
+    from gajim.gtk.builder import Builder
+
     ContactT = (BareContact |
                 ResourceContact |
                 GroupchatContact |

@@ -25,6 +25,7 @@ from nbxmpp.protocol import JID
 
 from gajim.common import app
 from gajim.common import ged
+from gajim.common import types
 from gajim.common.const import AvatarSize
 from gajim.common.const import CallType
 from gajim.common.const import JingleState
@@ -42,6 +43,14 @@ log = logging.getLogger('gajim.gtk.call_window')
 
 
 class CallWindow(Gtk.ApplicationWindow, EventHelper):
+    _account: str
+    _client: types.Client
+    _contact: BareContact
+    _resource_contact: ResourceContact
+    _ui: types.Builder
+    _video_widget_other: Gtk.Widget | None = None
+    _video_widget_self: Gtk.Widget | None = None
+
     def __init__(self, account: str, resource_jid: JID) -> None:
         Gtk.ApplicationWindow.__init__(self)
         EventHelper.__init__(self)
@@ -62,9 +71,6 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
         self._resource_contact = contacts_module.get_contact(resource_jid)
         assert isinstance(self._resource_contact, ResourceContact)
         self.set_title(_('Call with %s') % self._contact.name)
-
-        self._video_widget_other = None
-        self._video_widget_self = None
 
         self._ui = get_builder('call_window.ui')
         self.add(self._ui.av_box)
