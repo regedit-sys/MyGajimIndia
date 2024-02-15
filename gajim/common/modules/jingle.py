@@ -38,6 +38,7 @@ import nbxmpp
 from nbxmpp.namespaces import Namespace
 from nbxmpp.protocol import Iq
 from nbxmpp.structs import IqProperties
+from nbxmpp.structs import MessageProperties
 from nbxmpp.structs import StanzaHandler
 
 from gajim.common import app
@@ -74,6 +75,11 @@ class Jingle(BaseModule):
                           typ='set',
                           ns=Namespace.JINGLE,
                           callback=self._on_jingle_iq),
+
+            StanzaHandler(name='message',
+                          typ='chat',
+                          ns=Namespace.JINGLE_MESSAGE,
+                          callback=self._on_jingle_message),
         ]
 
         # dictionary: sessionid => JingleSession object
@@ -101,6 +107,48 @@ class Jingle(BaseModule):
                 self._sessions[sid].state == JingleStates.ENDED
         ):
             self.delete_jingle_session(sid)
+
+    def _on_jingle_message(self,
+                           _con: types.xmppClient,
+                           stanza: nbxmpp.Message,
+                           properties: MessageProperties
+                           ) -> None:
+        # validate this is a XEP-0353 stanza
+        if not (
+                properties.type.is_chat
+                and set(stanza.getProperties()) <= {Namespace.JINGLE_MESSAGE, Namespace.HINTS}
+        ):
+            return
+
+        self._log.info(f"XXX: XEP-0353: {stanza}")
+
+        # parse intent
+        intents = [
+            node
+            for node
+            in stanza.getChildren()
+            if node.namespace == Namespace.JINGLE_MESSAGE
+        ]
+        if len(intents) != 1:
+            self._log.warning(f'XEP-0353: invalid message: {len(intents)} != 1 intents')
+            return
+        intent = intents.pop()
+        sid = intent.getAttr('id')
+
+        if sid not in self._sessions:
+            session = JingleSession(
+                self._con,
+                kind=JingleSessionKind.RTP,
+                jid=properties.jid.bare,
+                weinitiate=False,
+                sid=sid,
+            )
+            pass
+        else:
+            self._sessions[sid].on_stanza(stanza)
+
+        self.collect_jingle_session(sid)
+
 
     def _on_jingle_iq(self,
                       _con: types.xmppClient,
