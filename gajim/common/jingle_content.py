@@ -243,49 +243,6 @@ class JingleContent:
         self.sent = True
         content.addChild(node=self.transport.make_transport())
 
-    def _fill_content(self, content: nbxmpp.Node) -> None:
-        description_node = nbxmpp.simplexml.Node(
-            tag=Namespace.JINGLE_FILE_TRANSFER_5 + ' description')
-        file_tag = description_node.setTag('file')
-        if self.file_props.name:
-            node = nbxmpp.simplexml.Node(tag='name')
-            node.addData(self.file_props.name)
-            file_tag.addChild(node=node)
-        if self.file_props.date:
-            node = nbxmpp.simplexml.Node(tag='date')
-            node.addData(self.file_props.date)
-            file_tag.addChild(node=node)
-        if self.file_props.size:
-            node = nbxmpp.simplexml.Node(tag='size')
-            node.addData(self.file_props.size)
-            file_tag.addChild(node=node)
-        if self.file_props.type_ == 'r':
-            if self.file_props.hash_:
-                file_tag.addChild('hash', attrs={'algo': self.file_props.algo},
-                                  namespace=Namespace.HASHES_2,
-                                  payload=self.file_props.hash_)
-        else:
-            # if the file is less than 10 mb, then it is small
-            # lets calculate it right away
-            if self.file_props.size < 10000000 and not self.file_props.hash_:
-                hash_data = self._compute_hash()
-                if hash_data:
-                    file_tag.addChild(node=hash_data)
-                pjid = app.get_jid_without_resource(self.session.peerjid)
-                file_info = {'name': self.file_props.name,
-                             'file-name': self.file_props.file_name,
-                             'hash': self.file_props.hash_,
-                             'size': self.file_props.size,
-                             'date': self.file_props.date,
-                             'peerjid': pjid
-                             }
-                self.session.connection.get_module('Jingle').set_file_info(
-                    file_info)
-        desc = file_tag.setTag('desc')
-        if self.file_props.desc:
-            desc.setData(self.file_props.desc)
-        content.addChild(node=description_node)
-
     def destroy(self) -> None:
         self.callbacks = None
         del self.session.contents[(self.creator, self.name)]
