@@ -488,7 +488,18 @@ class ReceiptReceived(ApplicationEvent):
 
 
 @dataclass
+class CallStarting(ApplicationEvent):
+    """This event indicates that we are in process of starting a call with an abstract contact,
+    and as there was no Jingle communication we do not know the answering resource yet."""
+    name: str = field(init=False, default='call-starting')
+    account: str
+    bare_jid: JID
+
+
+@dataclass
 class CallStarted(ApplicationEvent):
+    """This event indicates that we have established some sort of Jingle communication
+    with a specific resource."""
     name: str = field(init=False, default='call-started')
     account: str
     resource_jid: JID
