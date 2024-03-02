@@ -15,6 +15,7 @@ from gajim.common.const import CallType
 from gajim.common.const import JingleState
 from gajim.common.const import KindConstant
 from gajim.common.ged import EventHelper
+from gajim.common.helpers import ergo, equi
 from gajim.common.helpers import AdditionalDataDict
 from gajim.common.helpers import play_sound
 from gajim.common.i18n import _
@@ -27,6 +28,7 @@ log = logging.getLogger('gajim.c.call_manager')
 
 class CallManager(EventHelper):
     _account: str | None = None
+    _bare_jid: JID | None = None
     _resource_jid: JID | None = None
 
     _jingle_audio_sid: str | None = None
@@ -50,6 +52,10 @@ class CallManager(EventHelper):
             ('jingle-error-received', ged.GUI2, self._on_jingle_error),
         ])
         # pylint: enable=line-too-long
+
+    def _validate(self):
+        assert equi(self._jingle_audio_state != JingleState.NULL, self._jingle_audio_sid is not None)
+        assert equi(self._jingle_video_state != JingleState.NULL, self._jingle_video_sid is not None)
 
     def _on_jingle_request(self, event: events.JingleRequestReceived) -> None:
         content_types: list[str] = []
@@ -291,6 +297,14 @@ class CallManager(EventHelper):
                    jid: JID,
                    call_type: CallType
                    ) -> None:
+        # TODO: decouple "start call" from "upgrade/downgrade call"
+        self._validate()
+
+        # TODO: show call failure?
+        if self._jingle_audio_state != JingleState.NULL \
+                or self._jingle_video_state != JingleState.NULL:
+            return
+
         client = app.get_client(account)
         contact = client.get_module('Contacts').get_contact(jid)
         assert isinstance(contact, BareContact)
@@ -300,25 +314,25 @@ class CallManager(EventHelper):
         if not call_resources:
             return
 
-        # TODO: show call failure?
-        if self._jingle_audio_state != JingleState.NULL \
-                or self._jingle_video_state != JingleState.NULL:
-            return
-
-        # TODO: Resource priority
         self._account = account
-        self._resource_jid = call_resources[0].jid
+        self._bare_jid = contact.jid
+        self._resource_jid = None
+        resource_jids = [ r.jid for r in call_resources ]
 
-        app.ged.raise_event(events.CallStarted(self._account, self._resource_jid))
+        app.ged.raise_event(events.CallStarting(self._account, self._bare_jid))
 
         if call_type == CallType.VIDEO:
             sid = client.get_module('Jingle').start_audio_video(
-                str(self._resource_jid))
+                jid=self._bare_jid,
+                resources=resource_jids,
+            )
             self._set_jingle_state('audio', JingleState.CONNECTING, sid=sid)
             self._set_jingle_state('video', JingleState.CONNECTING, sid=sid)
         else:
             sid = client.get_module('Jingle').start_audio(
-                str(self._resource_jid))
+                jid=self._bare_jid,
+                resources=resource_jids,
+            )
             self._set_jingle_state('audio', JingleState.CONNECTING, sid=sid)
 
         self._store_outgoing_call(account, jid, sid)
