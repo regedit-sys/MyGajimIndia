@@ -129,6 +129,7 @@ class MainWindow(Gtk.ApplicationWindow, EventHelper):
         self.register_events([
             ('message-received', ged.GUI1, self._on_message_received),
             ('read-state-sync', ged.GUI1, self._on_read_state_sync),
+            ('call-starting', ged.GUI1, self._on_call_starting),
             ('call-started', ged.GUI1, self._on_call_started),
             ('jingle-request-received', ged.GUI1, self._on_jingle_request),
             ('file-request-received', ged.GUI1, self._on_file_request),
@@ -1373,12 +1374,19 @@ class MainWindow(Gtk.ApplicationWindow, EventHelper):
 
         self.mark_as_read(event.account, event.jid, send_marker=False)
 
+    def _on_call_starting(self, event: events.CallStarting) -> None:
+        # Make sure there is only one window
+        win = get_app_window('CallWindow')
+        if win is not None:
+            return
+        CallWindow(event.account, bare_jid=event.bare_jid)
+
     def _on_call_started(self, event: events.CallStarted) -> None:
         # Make sure there is only one window
         win = get_app_window('CallWindow')
         if win is not None:
-            win.destroy()
-        CallWindow(event.account, event.resource_jid)
+            return
+        CallWindow(event.account, resource_jid=event.resource_jid)
 
     def _on_jingle_request(self, event: events.JingleRequestReceived) -> None:
         if not self.chat_exists(event.account, event.jid):

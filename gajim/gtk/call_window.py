@@ -29,6 +29,7 @@ from gajim.common import types
 from gajim.common.const import AvatarSize
 from gajim.common.const import CallType
 from gajim.common.const import JingleState
+from gajim.common.events import CallStarted
 from gajim.common.events import CallUpdated
 from gajim.common.ged import EventHelper
 from gajim.common.i18n import _
@@ -46,12 +47,12 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
     _account: str
     _client: types.Client
     _contact: BareContact
-    _resource_contact: ResourceContact
+    _resource_contact: ResourceContact | None
     _ui: types.Builder
     _video_widget_other: Gtk.Widget | None = None
     _video_widget_self: Gtk.Widget | None = None
 
-    def __init__(self, account: str, resource_jid: JID) -> None:
+    def __init__(self, account: str, *, bare_jid: JID | None = None, resource_jid: JID | None = None) -> None:
         Gtk.ApplicationWindow.__init__(self)
         EventHelper.__init__(self)
         self.set_application(app.app)
@@ -66,10 +67,18 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
         self._client = app.get_client(account)
 
         contacts_module = self._client.get_module('Contacts')
-        self._contact = contacts_module.get_contact(resource_jid.bare)
-        assert isinstance(self._contact, BareContact)
-        self._resource_contact = contacts_module.get_contact(resource_jid)
-        assert isinstance(self._resource_contact, ResourceContact)
+        if resource_jid is not None:
+            self._contact = contacts_module.get_contact(resource_jid.new_as_bare())
+            assert isinstance(self._contact, BareContact)
+            self._resource_contact = contacts_module.get_contact(resource_jid)
+            assert isinstance(self._resource_contact, ResourceContact)
+        elif bare_jid is not None:
+            self._contact = contacts_module.get_contact(bare_jid)
+            assert isinstance(self._contact, BareContact)
+            self._resource_contact = None
+        else:
+            raise RuntimeError(f'Invalid CallWindow({bare_jid=}, {resource_jid=})')
+
         self.set_title(_('Call with %s') % self._contact.name)
 
         self._ui = get_builder('call_window.ui')
@@ -85,11 +94,16 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
         self.show_all()
 
         self.register_events([
+            ('call-started', ged.GUI2, self._on_call_started),
             ('call-updated', ged.GUI2, self._on_call_updated),
         ])
 
+    def __str__(self):
+        return 'CallWindow(' \
+               f'bare_jid={self._contact.jid if self._contact is not None else None}, ' \
+               f'resource_jid={self._resource_contact.jid if self._resource_contact is not None else None})'
+
     def _on_destroy(self, *args: Any) -> None:
-        assert isinstance(self._resource_contact, ResourceContact)
         app.call_manager.stop_call()
 
         self.unregister_events()
@@ -106,11 +120,11 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
 
     def _on_end_call_clicked(self, button: Gtk.Button) -> None:
         button.set_sensitive(False)
-        assert isinstance(self._resource_contact, ResourceContact)
         app.call_manager.stop_call()
         self._close_with_timeout(timeout=1)
 
     def _on_enable_video_clicked(self, _button: Gtk.Button) -> None:
+        # TODO: decouple "start call" from "upgrade/downgrade call"
         app.call_manager.start_call(
             self._account, self._contact.jid, CallType.VIDEO)
 
@@ -139,6 +153,18 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
                                   value: float
                                   ) -> None:
         app.call_manager.output_volume_changed(int(value))
+
+    def _on_call_started(self, event: CallStarted) -> None:
+        if self._resource_contact is not None:
+            log.warning(f'{self}: got {event} when call is already resolved')
+            return
+        if event.resource_jid.new_as_bare() != self._contact.jid:
+            log.warning(f'{self}: got {event} for a different peer ({event.resource_jid})')
+            return
+
+        contacts = self._client.get_module('Contacts')
+        self._resource_contact = contacts.get_contact(event.resource_jid)
+        assert isinstance(self._resource_contact, ResourceContact)
 
     def _on_call_updated(self, event: CallUpdated) -> None:
         if event.jingle_type == 'audio':
