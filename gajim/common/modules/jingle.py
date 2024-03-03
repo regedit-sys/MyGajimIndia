@@ -236,19 +236,23 @@ class Jingle(BaseModule):
         return None
 
     def get_jingle_sessions(self,
-                            jid: str | None,
+                            *,
+                            jid: str | None = None,
                             sid: str | None = None,
                             media: str | None = None
                             ) -> list[JingleSession]:
-        if sid:
-            return [se for se in self._sessions.values() if se.sid == sid]
+        if jid is None and sid is None and media is None:
+            raise ValueError(f'Invalid get_jingle_sessions({jid=}, {sid=}, {media=}) call')
 
-        sessions = [se for se in self._sessions.values() if se.peerjid == jid]
-        if media:
-            if media not in ('audio', 'video', 'file'):
-                return []
-            return [se for se in sessions if se.get_content(media)]
-        return sessions
+        return [
+            s
+            for s in self._sessions.values()
+            if (
+                    (jid is None or s.peerjid == jid)
+                    and (sid is None or s.sid == sid)
+                    and (media is None or s.get_content(media))
+            )
+        ]
 
     def set_file_info(self, file_: dict[str, Any]) -> None:
         # Saves information about the files we have transferred

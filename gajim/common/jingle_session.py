@@ -685,7 +685,7 @@ class JingleSession:
         if contents[0].media != 'file':
             jingle_module: Jingle = self.connection.get_module('Jingle')
             for session in (s for s
-                            in jingle_module.get_jingle_sessions(self.peerjid)
+                            in jingle_module.get_jingle_sessions(jid=self.peerjid)
                             if 'file' not in s.get_media()):
                 if session is not self:
                     reason = nbxmpp.Node('reason')

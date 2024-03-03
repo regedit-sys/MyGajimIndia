@@ -178,7 +178,7 @@ class Bytestream(BaseModule):
             return
 
         for session in self._con.get_module('Jingle').get_jingle_sessions(
-                None, file_props.sid):
+                sid=file_props.sid):
             session.cancel_session()
 
     def send_success_connect_reply(self,
