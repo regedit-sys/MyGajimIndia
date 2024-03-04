@@ -110,6 +110,30 @@ class JingleSession:
     This represents one jingle session, that is, one or more content types
     negotiated between an initiator and a responder.
     '''
+    contents: dict[tuple[str, str], JingleContent]
+    connection: Client
+    ourjid: str
+    peerjid: str
+    initiator: str
+    responder: str
+    weinitiate: bool
+    werequest: bool
+    session_type_ft: bool
+    state: JingleStates
+    request: bool
+    accepted: bool
+
+    sid: str
+    iq_ids: list[str]
+    callbacks: dict[
+        str,
+        list[
+            Callable[
+                [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
+                None
+            ]
+        ]
+    ]
 
     def __init__(self,
                  con: Client,
@@ -125,7 +149,7 @@ class JingleSession:
         jid - jid of the other entity
         '''
         # negotiated contents
-        self.contents: dict[tuple[str, str], JingleContent] = {}
+        self.contents = {}
         self.connection = con  # connection to use
         # our full jid
         self.ourjid = str(self.connection.get_own_jid())
@@ -138,7 +162,6 @@ class JingleSession:
         self.weinitiate = weinitiate
         # Are we requesting or offering a file?
         self.werequest = werequest
-        self.request = False
         # what state is session in? (one from JingleStates)
         self.state = JingleStates.ENDED
         if not sid:
@@ -150,15 +173,14 @@ class JingleSession:
             self.iq_ids = [iq_id]
         else:
             self.iq_ids = []
+        self.request = False  # is this session requesting a file
         self.accepted = True  # is this session accepted by user
         # Tells whether this session is a file transfer or not
         self.session_type_ft = False
         # callbacks to call on proper contents
         # use .prepend() to add new callbacks, especially when you're going
         # to send error instead of ack
-        self.callbacks: dict[str, list[Callable[
-            [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
-            None]]] = {
+        self.callbacks = {
             'content-accept': [self.__ack,
                                self.__on_content_accept,
                                self.__broadcast],
