@@ -48,6 +48,7 @@ from gajim.common.jingle_rtp import JingleAudio
 from gajim.common.jingle_rtp import JingleVideo
 from gajim.common.jingle_rtp import JingleRTPMedia
 from gajim.common.jingle_session import JingleSession
+from gajim.common.jingle_session import JingleSessionKind
 from gajim.common.jingle_session import JingleStates
 from gajim.common.jingle_transport import JingleTransportIBB
 from gajim.common.jingle_transport import JingleTransportSocks5
@@ -132,8 +133,11 @@ class Jingle(BaseModule):
         sid = jingle.getAttr('sid')
         if sid not in self._sessions:
             # TODO: tie-breaking and other things...
+            # FIXME: this might be a file transfer session
+            #        we only determine this in __on_session_initiate()
             session = JingleSession(
                 self._con,
+                kind=JingleSessionKind.RTP,
                 jid=jid,
                 weinitiate=False,
                 iq_id=id_,
@@ -160,6 +164,7 @@ class Jingle(BaseModule):
         else:
             session, session_created = JingleSession(
                 self._con,
+                kind=JingleSessionKind.RTP,
                 jid=jid,
                 weinitiate=True,
             ), True
@@ -197,12 +202,11 @@ class Jingle(BaseModule):
         logger.info('start file transfer with file: %s', file_props)
         jingle = JingleSession(
             self._con,
+            kind=JingleSessionKind.FILE_TRANSFER,
             jid=jid,
             weinitiate=True,
             werequest=request,
         )
-        # this is a file transfer
-        jingle.session_type_ft = True
         self._sessions[jingle.sid] = jingle
         file_props.sid = jingle.sid
 

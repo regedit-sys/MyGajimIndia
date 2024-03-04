@@ -35,6 +35,7 @@ import logging
 import time
 from collections.abc import Callable
 from enum import Enum
+from enum import auto
 from enum import unique
 
 import nbxmpp
@@ -71,6 +72,15 @@ JINGLE_EVENTS = {
     'jingle-ft-cancelled-received': events.JingleFtCancelledReceived,
     'jingle-error-received': events.JingleErrorReceived
 }
+
+
+@unique
+class JingleSessionKind(Enum):
+    """
+    High-level type of Jingle session
+    """
+    RTP = auto()
+    FILE_TRANSFER = auto()
 
 
 # FIXME: Move it to JingleSession.States?
@@ -118,7 +128,7 @@ class JingleSession:
     responder: str
     weinitiate: bool
     werequest: bool
-    session_type_ft: bool
+    kind: JingleSessionKind
     state: JingleStates
     request: bool
     accepted: bool
@@ -138,6 +148,7 @@ class JingleSession:
     def __init__(self,
                  con: Client,
                  *,
+                 kind: JingleSessionKind,
                  jid: str,
                  weinitiate: bool,
                  werequest: bool = False,
@@ -163,6 +174,8 @@ class JingleSession:
         self.weinitiate = weinitiate
         # Are we requesting or offering a file?
         self.werequest = werequest
+        # What high-level kind is this session? (RTP / file transfer)
+        self.kind = kind
         # what state is session in? (one from JingleStates)
         self.state = JingleStates.ENDED
         if not sid:
@@ -176,8 +189,6 @@ class JingleSession:
             self.iq_ids = []
         self.request = False  # is this session requesting a file
         self.accepted = True  # is this session accepted by user
-        # Tells whether this session is a file transfer or not
-        self.session_type_ft = False
         # callbacks to call on proper contents
         # use .prepend() to add new callbacks, especially when you're going
         # to send error instead of ack
@@ -793,7 +804,7 @@ class JingleSession:
             self._raise_event('jingle-disconnected-received',
                               media=None,
                               reason=text)
-        if reason == 'cancel' and self.session_type_ft:
+        if reason == 'cancel' and self.kind == JingleSessionKind.FILE_TRANSFER:
             self._raise_event('jingle-ft-cancelled-received',
                               media=None,
                               reason=text)
