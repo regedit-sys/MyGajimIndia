@@ -132,8 +132,13 @@ class Jingle(BaseModule):
         sid = jingle.getAttr('sid')
         if sid not in self._sessions:
             # TODO: tie-breaking and other things...
-            session = JingleSession(self._con, weinitiate=False, jid=jid,
-                                    iq_id=id_, sid=sid)
+            session = JingleSession(
+                self._con,
+                jid=jid,
+                weinitiate=False,
+                iq_id=id_,
+                sid=sid,
+            )
             self._sessions[sid] = session
         else:
             self._sessions[sid].collect_iq_id(id_)
@@ -153,7 +158,11 @@ class Jingle(BaseModule):
             if session is not None:
                 break
         else:
-            session, session_created = JingleSession(self._con, weinitiate=True, jid=jid), True
+            session, session_created = JingleSession(
+                self._con,
+                jid=jid,
+                weinitiate=True,
+            ), True
             self._sessions[session.sid] = session
 
         # XXX: check if we can use session.state==ENDED instead of session_created
@@ -186,10 +195,12 @@ class Jingle(BaseModule):
                             request: bool = False
                             ) -> str | None:
         logger.info('start file transfer with file: %s', file_props)
-        jingle = JingleSession(self._con,
-                               weinitiate=True,
-                               jid=jid,
-                               werequest=request)
+        jingle = JingleSession(
+            self._con,
+            jid=jid,
+            weinitiate=True,
+            werequest=request,
+        )
         # this is a file transfer
         jingle.session_type_ft = True
         self._sessions[jingle.sid] = jingle

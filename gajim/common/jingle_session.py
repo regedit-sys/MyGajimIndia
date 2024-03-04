@@ -137,11 +137,12 @@ class JingleSession:
 
     def __init__(self,
                  con: Client,
-                 weinitiate: bool,
+                 *,
                  jid: str,
+                 weinitiate: bool,
+                 werequest: bool = False,
                  iq_id: str | None = None,
                  sid: str | None = None,
-                 werequest: bool = False
                  ) -> None:
         '''
         con -- connection object,
