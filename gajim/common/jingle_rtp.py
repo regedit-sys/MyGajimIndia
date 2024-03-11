@@ -19,6 +19,8 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import TypeAlias
+from typing import Literal
 
 import logging
 import socket
@@ -49,6 +51,9 @@ from gajim.common.jingle_transport import JingleTransport
 from gajim.common.jingle_transport import JingleTransportICEUDP
 
 log = logging.getLogger('gajim.c.jingle_rtp')
+
+
+JingleRTPMedia: TypeAlias = Literal['audio', 'video']
 
 
 class JingleRTPContent(JingleContent):
