@@ -630,28 +630,32 @@ class JingleRTPContent(JingleContent):
             for codec
             in self.iter_codecs()
         }
-        if is_description_info:
-            print(f"XXX: old codecs:")
-            for k in sorted(self.own_codecs, key=str):
-                print(f"XXX:  - {k}")
-            print(f"XXX: new codecs:")
-            for k, v in sorted(codecs.items(), key=lambda item: str(item[0])):
-                print(f"XXX:  - {k} = {v}")
+        codecs_removed = self.own_codecs - codecs.keys()
+        if is_description_info and not codecs_removed:
             codecs_payload = [
                 node
                 for tag, node
                 in codecs.items()
                 if tag not in self.own_codecs
             ]
+        else:
+            codecs_payload = list(codecs.values())
+
+        if self.own_codecs != codecs.keys():
+            print(f"XXX: old codecs:")
+            for k in sorted(self.own_codecs, key=str):
+                print(f"XXX:  - {k}")
+            print(f"XXX: new codecs:")
+            for k, v in sorted(codecs.items(), key=lambda item: str(item[0])):
+                print(f"XXX:  - {k} = {v}")
+        if codecs_payload:
             print(f"XXX: sending codecs:")
             for v in codecs_payload:
                 print(f"XXX:  - {v}")
-        else:
-            codecs_payload = list(codecs.values())
-        self.own_codecs = set(codecs.keys())
+            if codecs_removed:
+                print(f"XXX:  - ({len(codecs_removed)} codecs removed)")
 
-        for node in codecs_payload:
-            print(f"XXX: sending codec: {node}")
+        self.own_codecs = set(codecs.keys())
 
         if codecs_payload:
             # either True or None
