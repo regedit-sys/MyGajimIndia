@@ -36,7 +36,7 @@ import logging
 
 import nbxmpp
 from nbxmpp.namespaces import Namespace
-from nbxmpp.protocol import Iq
+from nbxmpp.protocol import Iq, JID
 from nbxmpp.structs import IqProperties
 from nbxmpp.structs import MessageProperties
 from nbxmpp.structs import StanzaHandler
@@ -211,29 +211,39 @@ class Jingle(BaseModule):
         self.collect_jingle_session(sid)
         raise nbxmpp.NodeProcessed
 
-    def get_av_options(self, *, jid: str) -> JingleRTPOptions:
+    def get_av_options(self, *, jids: list[str|JID]) -> JingleRTPOptions:
         module = self._con.get_module('Contacts')
-        contact = module.get_contact(jid)
+        contacts = (
+            module.get_contact(jid) for jid in jids
+        )
         return JingleRTPOptions(
-            dtls=app.is_installed('AV_DTLS') and contact.supports(Namespace.JINGLE_DTLS),
+            dtls=app.is_installed('AV_DTLS') and any(
+                c.supports(Namespace.JINGLE_DTLS) for c in contacts
+            ),
         )
 
-    def upgrade_av(self, *, session: JingleSession, media: set[JingleRTPMedia]):
+    def upgrade_av(self, session: JingleSession, jids: list[str|JID], media: set[JingleRTPMedia]):
         for c in media - session.get_media():
             content = {
                 'audio': JingleAudio,
                 'video': JingleVideo,
-            }[c](session=session, options=self.get_av_options(jid=session.peerjid))
+            }[c](session=session, options=self.get_av_options(jids=jids))
             session.add_content(c, content)
 
-    def start_av(self, *, jid: str, media: set[JingleRTPMedia]):
+    def start_av(self, *, jid: JID, resources: list[JID], media: set[JingleRTPMedia]):
         """
-        Start a call to `jid` or upgrade an existing call to `jid`.
+        Start a call to `jid` using any of the `resources`, or upgrade an
+        existing call to `jid` if there is any.
         TODO: decouple "start call" from "upgrade call"
 
-        :param jid: resource JID of the other party
+        :param jid: bare JID of the other party
+        :param resources: available resource JIDs of the other party
         :param media: which contents to add to the session
         """
+        assert jid.is_bare
+        assert not any(r.is_bare for r in resources)
+        assert len(resources) != 0
+
         session = self.find_jingle_session(
             jid=jid,
             kind=JingleSessionKind.RTP,
@@ -241,28 +251,35 @@ class Jingle(BaseModule):
         )
         if session is not None:
             assert session.state != JingleStates.ENDED
-            self.upgrade_av(session=session, media=media)
+            self.upgrade_av(session, [session.peerjid], media)
             return session.sid
 
+        # FIXME: this is a stub, implement actual session initiation
         session = JingleSession(
             self._con,
             kind=JingleSessionKind.RTP,
-            jid=jid,
+            jid=str(resources[0]),
             weinitiate=True,
         )
-        self.upgrade_av(session=session, media=media)
+        self.upgrade_av(session, resources, media)
         self._sessions[session.sid] = session
         session.start_session()
         return session.sid
 
-    def start_audio(self, jid: str) -> str:
-        return self.start_av(jid=jid, media={'audio'})
+    def start_audio(self, *, jid: JID, resources: list[JID]) -> str:
+        assert jid.is_bare
+        assert not any(r.is_bare for r in resources)
+        return self.start_av(jid=jid, resources=resources, media={'audio'})
 
-    def start_video(self, jid: str) -> str:
-        return self.start_av(jid=jid, media={'video'})
+    def start_video(self, *, jid: JID, resources: list[JID]) -> str:
+        assert jid.is_bare
+        assert not any(r.is_bare for r in resources)
+        return self.start_av(jid=jid, resources=resources, media={'video'})
 
-    def start_audio_video(self, jid: str) -> str:
-        return self.start_av(jid=jid, media={'audio', 'video'})
+    def start_audio_video(self, *, jid: JID, resources: list[JID]) -> str:
+        assert jid.is_bare
+        assert not any(r.is_bare for r in resources)
+        return self.start_av(jid=jid, resources=resources, media={'audio', 'video'})
 
     def start_file_transfer(self,
                             jid: str,
@@ -372,15 +389,17 @@ class Jingle(BaseModule):
 
     def find_jingle_session(self,
                             *,
-                            jid: str,
+                            jid: JID,
                             kind: JingleSessionKind,
                             media: set[str],
                             ) -> JingleSession | None:
+        assert jid.is_bare
+
         best, n_best = None, -1
         for session in self._sessions.values():
             if (
                 session.kind == kind
-                and session.peerjid == jid
+                and JID(session.peerjid).new_as_bare() == jid
                 and (n_matching := len(media & session.get_media())) > n_best
             ):
                 best, n_best = session, n_matching

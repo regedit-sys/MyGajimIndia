@@ -359,7 +359,10 @@ class JingleRTPContent(JingleContent):
 
         if self.options is None:
             # FIXME this is ugly, breaks layering
-            self.options = self.session.connection.get_module('Jingle').get_av_options(self.session.peerjid)
+            self.options = \
+                self.session.connection.get_module('Jingle').get_av_options(
+                    jids=[self.session.peerjid]
+                )
 
         if self.options.dtls:
             self.setup_dtls()
