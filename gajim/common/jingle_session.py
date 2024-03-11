@@ -263,6 +263,9 @@ class JingleSession:
             reason.addChild('cancel')
         self._session_terminate(reason)
 
+    def get_media(self) -> set[str]:
+        return { c.media for c in self.contents.values() }
+
     def get_content(self,
                     media: str | None = None,
                     name: str | None = None
