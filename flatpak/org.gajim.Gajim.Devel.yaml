@@ -492,7 +492,7 @@ modules:
     sources:
       - type: git
         path: /home/intelfx/devel/ext/gajim
-        branch: work/dtls-srtp
+        branch: work/calling-multiple
       - type: file
         path: app-overrides.json
       - type: shell
