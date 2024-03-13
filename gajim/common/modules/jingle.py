@@ -156,43 +156,51 @@ class Jingle(BaseModule):
             self.delete_jingle_session(sid)
         raise nbxmpp.NodeProcessed
 
-    def start_av(self, jid: str, try_contents: list[set[JingleRTPMedia]]):
-        for c in try_contents:
-            session, session_created = self.find_jingle_session(jid=jid, media_many=c), False
-            if session is not None:
-                break
-        else:
-            session, session_created = JingleSession(
-                self._con,
-                kind=JingleSessionKind.RTP,
-                jid=jid,
-                weinitiate=True,
-            ), True
-            self._sessions[session.sid] = session
-
-        # XXX: check if we can use session.state==ENDED instead of session_created
-        assert session_created == (session.state == JingleStates.ENDED)
-
-        for c in try_contents[0] - session.get_media():
+    def upgrade_av(self, *, session: JingleSession, media: set[JingleRTPMedia]):
+        for c in media - session.get_media():
             content = {
                 'audio': JingleAudio,
                 'video': JingleVideo,
             }[c](session=session)
             session.add_content(c, content)
 
-        if session_created:
-            session.start_session()
+    def start_av(self, *, jid: str, media: set[JingleRTPMedia]):
+        """
+        Start a call to `jid` or upgrade an existing call to `jid`.
+        TODO: decouple "start call" from "upgrade call"
 
+        :param jid: resource JID of the other party
+        :param media: which contents to add to the session
+        """
+        session = self.find_jingle_session(
+            jid=jid,
+            kind=JingleSessionKind.RTP,
+            media=media,
+        )
+        if session is not None:
+            assert session.state != JingleStates.ENDED
+            self.upgrade_av(session=session, media=media)
+            return session.sid
+
+        session = JingleSession(
+            self._con,
+            kind=JingleSessionKind.RTP,
+            jid=jid,
+            weinitiate=True,
+        )
+        self.upgrade_av(session=session, media=media)
+        self._sessions[session.sid] = session
+        session.start_session()
         return session.sid
 
     def start_audio(self, jid: str) -> str:
-        return self.start_av(jid, [{'audio'}, {'video'}])
+        return self.start_av(jid=jid, media={'audio'})
 
     def start_video(self, jid: str) -> str:
-        return self.start_av(jid, [{'video'}, {'audio'}])
+        return self.start_av(jid=jid, media={'video'})
 
     def start_audio_video(self, jid: str) -> str:
-        return self.start_av(jid, [{'audio', 'video'}, {'audio'}, {'video'}])
+        return self.start_av(jid=jid, media={'audio', 'video'})
 
     def start_file_transfer(self,
                             jid: str,
@@ -302,13 +310,17 @@ class Jingle(BaseModule):
 
     def find_jingle_session(self,
                             *,
-                            jid: str | None = None,
-                            media_many: set[str] | None = None,
+                            jid: str,
+                            kind: JingleSessionKind,
+                            media: set[str],
                             ) -> JingleSession | None:
-        if jid is not None and media_many is not None:
-            for session in self._sessions.values():
-                if session.peerjid == jid and session.get_media() == media_many:
-                    return session
-            return None
-        else:
-            raise ValueError(f'Invalid find_jingle_session({jid=}, {media_many=}) call')
+        best, n_best = None, -1
+        for session in self._sessions.values():
+            if (
+                session.kind == kind
+                and session.peerjid == jid
+                and (n_matching := len(media & session.get_media())) > n_best
+            ):
+                best, n_best = session, n_matching
+
+        return best
