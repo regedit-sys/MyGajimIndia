@@ -492,7 +492,7 @@ class ChatControl(EventHelper):
         if not self._is_event_processable(event):
             return
 
-        if not any(item in ('audio', 'video') for item in event.contents):
+        if not {'audio', 'video'} & {c.media for c in event.contents}:
             # This is not a call
             return
 
