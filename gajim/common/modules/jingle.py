@@ -134,9 +134,10 @@ class Jingle(BaseModule):
             session = JingleSession(self._con, weinitiate=False, jid=jid,
                                     iq_id=id_, sid=sid)
             self._sessions[sid] = session
+        else:
+            self._sessions[sid].collect_iq_id(id_)
 
         # session always exists by this point
-        self._sessions[sid].collect_iq_id(id_)
         self._sessions[sid].on_stanza(stanza)
 
         # Delete invalid/unneeded sessions
