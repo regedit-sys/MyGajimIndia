@@ -120,32 +120,64 @@ class GlobalEventsDispatcher:
         entry = EventHandler(event_name, priority, handler)
         self._remove_event_handler(entry)
 
+    @staticmethod
+    def _log_event(event_obj: ApplicationEvent,
+                   fmt, *args, **kwargs):
+        log.debug(
+            '[<%s at %#x>] ' + fmt,
+            event_obj.name, id(event_obj), *args, **kwargs
+        )
+
+    @staticmethod
+    def _log_event_handler(event_obj: ApplicationEvent,
+                           handler: HandlerFuncT,
+                           fmt, *args, **kwargs):
+        if inspect.ismethod(handler):
+            GlobalEventsDispatcher._log_event(
+                event_obj, 'calling %s(self=%s, event=...)' + fmt,
+                handler.__func__.__qualname__, handler.__self__, *args, **kwargs
+            )
+        else:
+            GlobalEventsDispatcher._log_event(
+                event_obj, 'calling %s(event=...)' + fmt,
+                handler.__qualname__, *args, **kwargs
+            )
+
     def raise_event(self, event_obj: ApplicationEvent) -> None:
+        def ev_log(fmt, *args, **kwargs):
+            GlobalEventsDispatcher._log_event(
+                event_obj, fmt, *args, **kwargs)
+
+        ev_log("raised %s", event_obj)
         event_name = event_obj.name
-        log.debug('Raise event: %s', event_name)
         if event_name in self.handlers:
             node_processed = False
             # Iterate over a copy of the handler list, so that the original list
             # can be modified while iterating
             for entry in self.handlers[event_name].copy():
                 handler = entry.handler
+
+                def ev_log_handler(fmt='', *args, **kwargs):
+                    GlobalEventsDispatcher._log_event_handler(
+                        event_obj, handler, fmt, *args, **kwargs)
+
                 try:
-                    if inspect.ismethod(handler):
-                        log.debug('Call handler %s on %s',
-                                  handler.__name__,
-                                  handler.__self__)
-                    else:
-                        log.debug('Call handler %s', handler.__name__)
+                    ev_log_handler()
                     handler(event_obj)
                 except NodeProcessed:
+                    ev_log_handler(' -> NodeProcessed')
                     node_processed = True
                 except EventProcessed:
+                    ev_log_handler(' -> EventProcessed')
                     break
                 except Exception as e:
+                    ev_log_handler(' raised %s', e)
                     log.error('Error while running %s: %s', entry, e)
                     traceback.print_exc()
             if node_processed:
+                ev_log('done, re-raising NodeProcessed')
                 raise NodeProcessed
+            ev_log('done')
 
 
 class EventHelper:
