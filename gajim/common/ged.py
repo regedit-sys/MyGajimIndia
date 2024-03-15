@@ -24,6 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 from typing import TypeVar
+from typing import TYPE_CHECKING
 
 try:
     # 3.11+
@@ -56,6 +57,20 @@ class EventPriority(enum.IntEnum):
     GUI2 = 90
     POSTGUI2 = 100
     POSTGUI = 110
+
+
+if TYPE_CHECKING:
+    PRECORE = EventPriority.PRECORE
+    CORE = EventPriority.CORE
+    POSTCORE = EventPriority.POSTCORE
+    PREGUI = EventPriority.PREGUI
+    PREGUI1 = EventPriority.PREGUI1
+    GUI1 = EventPriority.GUI1
+    POSTGUI1 = EventPriority.POSTGUI1
+    PREGUI2 = EventPriority.PREGUI2
+    GUI2 = EventPriority.GUI2
+    POSTGUI2 = EventPriority.POSTGUI2
+    POSTGUI = EventPriority.POSTGUI
 
 
 ApplicationEventT = TypeVar('ApplicationEventT', bound=ApplicationEvent)
