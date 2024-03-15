@@ -23,6 +23,7 @@ from collections.abc import Generator
 
 from gajim.common import configpaths
 from gajim.common.events import ApplicationEvent
+from gajim.common.ged import EventPriority
 from gajim.common.ged import HandlerFuncT
 from gajim.common.modules.base import BaseModule
 from gajim.common.types import PluginExtensionPoints
@@ -68,14 +69,14 @@ class GajimPlugin:
     custom-made     config I/O handling); the second one should be str (gettext
     can be used if need and/or translation is planned).
     '''
-    events_handlers: dict[str, tuple[int, HandlerFuncT]] = {}
+    events_handlers: dict[str, tuple[EventPriority, HandlerFuncT]] = {}
     '''
     Dictionary with events handlers.
 
     Keys are event names. Values should be 2-element tuples with handler
     priority as first element and reference to handler function as second
-    element. Priority is integer. See `ged` module for predefined priorities
-    like `ged.PRECORE`, `ged.CORE` or `ged.POSTCORE`.
+    element. Priority is one of the list of predefined priorities; see `ged`
+    module for priorities like `ged.PRECORE`, `ged.CORE` or `ged.POSTCORE`.
     '''
     events: list[ApplicationEvent] = []
     '''

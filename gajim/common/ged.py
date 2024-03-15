@@ -14,82 +14,110 @@
 
 from __future__ import annotations
 
-from typing import Any
-
+import sys
+import enum
 import inspect
 import logging
 import operator
 import traceback
 from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+try:
+    # 3.11+
+    from enum import global_enum
+except ImportError:
+    # Remove when 3.11+
+    def global_enum(cls):
+        sys.modules[cls.__module__].__dict__.update(cls.__members__)
+        return cls
 
 from nbxmpp import NodeProcessed
 
 from gajim.common import app
 from gajim.common.events import ApplicationEvent
 
+
 log = logging.getLogger('gajim.c.ged')
 
-PRECORE = 10
-CORE = 20
-POSTCORE = 30
-PREGUI = 40
-PREGUI1 = 50
-GUI1 = 60
-POSTGUI1 = 70
-PREGUI2 = 80
-GUI2 = 90
-POSTGUI2 = 100
-POSTGUI = 110
+
+@global_enum
+class EventPriority(enum.IntEnum):
+    PRECORE = 10
+    CORE = 20
+    POSTCORE = 30
+    PREGUI = 40
+    PREGUI1 = 50
+    GUI1 = 60
+    POSTGUI1 = 70
+    PREGUI2 = 80
+    GUI2 = 90
+    POSTGUI2 = 100
+    POSTGUI = 110
 
 
 HandlerFuncT = Callable[[Any], Any]
-EventHandlerT = tuple[str, int, HandlerFuncT]
+EventHandlerT = tuple[str, EventPriority, HandlerFuncT]
+
+
+@dataclass(eq=True, frozen=True, slots=True)
+class EventHandler:
+    event: str
+    priority: EventPriority
+    handler: HandlerFuncT
 
 
 class GlobalEventsDispatcher:
+    handlers: dict[str, list[EventHandler]]
 
     def __init__(self):
-        self.handlers: dict[str, list[tuple[int, HandlerFuncT]]] = {}
+        self.handlers = {}
 
-    def register_event_handler(self,
-                               event_name: str,
-                               priority: int,
-                               handler: HandlerFuncT) -> None:
-
-        if event_name not in self.handlers:
-            self.handlers[event_name] = [(priority, handler)]
+    def _register_event_handler(self, handler: EventHandler) -> None:
+        if handler.event not in self.handlers:
+            self.handlers[handler.event] = [handler]
             return
 
-        handlers_list = self.handlers[event_name]
-        if (priority, handler) in handlers_list:
+        handlers_list = self.handlers[handler.event]
+        if handler in handlers_list:
             # Don’t register same handler/prio multiple times
             return
 
-        handlers_list.append((priority, handler))
-        handlers_list.sort(key=operator.itemgetter(0))
+        handlers_list.append(handler)
+        handlers_list.sort(key=lambda e: e.priority)
+
+    def register_event_handler(self,
+                               event_name: str,
+                               priority: EventPriority,
+                               handler: HandlerFuncT) -> None:
+
+        entry = EventHandler(event_name, priority, handler)
+        self._register_event_handler(entry)
+
+    def _remove_event_handler(self, handler: EventHandler) -> None:
+        try:
+            self.handlers[handler.event].remove(handler)
+        except (KeyError, ValueError):
+            log.warning('%s was never registered', handler)
 
     def remove_event_handler(self,
                              event_name: str,
-                             priority: int,
+                             priority: EventPriority,
                              handler: HandlerFuncT) -> None:
 
-        if event_name in self.handlers:
-            try:
-                self.handlers[event_name].remove((priority, handler))
-            except ValueError as error:
-                log.warning(
-                    '''Function (%s) with priority "%s" never
-                    registered as handler of event "%s".
-                    Error: %s''', handler, priority, event_name, error)
+        entry = EventHandler(event_name, priority, handler)
+        self._remove_event_handler(entry)
 
     def raise_event(self, event_obj: ApplicationEvent) -> Any:
         event_name = event_obj.name
         log.debug('Raise event: %s', event_name)
         if event_name in self.handlers:
             node_processed = False
-            # Iterate over a copy of the handlers list, so while iterating
-            # the original handlers list can be modified
-            for _priority, handler in list(self.handlers[event_name]):
+            # Iterate over a copy of the handler list, so that the original list
+            # can be modified while iterating
+            for entry in self.handlers[event_name].copy():
+                handler = entry.handler
                 try:
                     if inspect.ismethod(handler):
                         log.debug('Call handler %s on %s',
@@ -101,48 +129,56 @@ class GlobalEventsDispatcher:
                         return True
                 except NodeProcessed:
                     node_processed = True
-                except Exception:
-                    log.error('Error while running an event handler: %s',
-                              handler)
+                except Exception as e:
+                    log.error('Error while running %s: %s', entry, e)
                     traceback.print_exc()
             if node_processed:
                 raise NodeProcessed
 
 
 class EventHelper:
+    __event_handlers: list[EventHandler]
+
     def __init__(self):
-        self.__event_handlers: list[EventHandlerT] = []
+        self.__event_handlers = []
 
     def has_events_registered(self) -> bool:
         return bool(self.__event_handlers)
 
     def register_event(self,
                        event_name: str,
-                       priority: int,
+                       priority: EventPriority,
                        handler: HandlerFuncT) -> None:
 
-        if (event_name, priority, handler) in self.__event_handlers:
+        entry = EventHandler(event_name, priority, handler)
+        if entry in self.__event_handlers:
             return
 
-        self.__event_handlers.append((event_name, priority, handler))
-        app.ged.register_event_handler(event_name, priority, handler)
+        self.__event_handlers.append(entry)
+        app.ged._register_event_handler(entry)
 
     def register_events(self, events: list[EventHandlerT]) -> None:
-        for handler in events:
-            if handler in self.__event_handlers:
+        for e in events:
+            entry = EventHandler(*e)
+            if entry in self.__event_handlers:
                 continue
-            self.__event_handlers.append(handler)
-            app.ged.register_event_handler(*handler)
+
+            self.__event_handlers.append(entry)
+            app.ged._register_event_handler(entry)
 
     def unregister_event(self,
                          event_name: str,
-                         priority: int,
+                         priority: EventPriority,
                          handler: HandlerFuncT) -> None:
 
-        self.__event_handlers.remove((event_name, priority, handler))
-        app.ged.register_event_handler(event_name, priority, handler)
+        entry = EventHandler(event_name, priority, handler)
+        try:
+            self.__event_handlers.remove(entry)
+            app.ged._remove_event_handler(entry)
+        except ValueError:
+            log.warning('%s was never registered', entry)
 
     def unregister_events(self) -> None:
         for handler in self.__event_handlers:
-            app.ged.remove_event_handler(*handler)
+            app.ged._remove_event_handler(handler)
         self.__event_handlers.clear()
