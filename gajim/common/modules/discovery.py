@@ -85,8 +85,8 @@ class Discovery(BaseModule):
             self._log.error(error)
             return
 
-        self._log.info('Server items received')
-        self._log.debug(result)
+        self._log.info('Server items received: %s', result.jid)
+        self._log.debug('Server items: %s', result)
 
         # this is our own pass_disco()
         for item in result.items:
@@ -104,6 +104,7 @@ class Discovery(BaseModule):
             return
 
         self._log.info('Server item info received: %s', result.jid)
+        self._log.debug('Server item info: %s', result)
 
         # this is our own pass_disco()
         self._parse_transports(result)
@@ -129,6 +130,7 @@ class Discovery(BaseModule):
             return
 
         self._log.info('Account info received: %s', result.jid)
+        self._log.debug('Account info: %s', result)
 
         self._account_info = result
 
@@ -154,6 +156,7 @@ class Discovery(BaseModule):
             return
 
         self._log.info('Server info received: %s', result.jid)
+        self._log.debug('Server info: %s', result)
 
         self._server_info = result
 
