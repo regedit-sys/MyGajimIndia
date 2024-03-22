@@ -111,7 +111,7 @@ class GlobalEventsDispatcher:
         entry = EventHandler(event_name, priority, handler)
         self._remove_event_handler(entry)
 
-    def raise_event(self, event_obj: ApplicationEvent) -> Any:
+    def raise_event(self, event_obj: ApplicationEvent) -> None:
         event_name = event_obj.name
         log.debug('Raise event: %s', event_name)
         if event_name in self.handlers:
@@ -128,7 +128,7 @@ class GlobalEventsDispatcher:
                     else:
                         log.debug('Call handler %s', handler.__name__)
                     if handler(event_obj):
-                        return True
+                        return
                 except NodeProcessed:
                     node_processed = True
                 except Exception as e:
