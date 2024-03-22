@@ -127,8 +127,7 @@ class GlobalEventsDispatcher:
                                   handler.__self__)
                     else:
                         log.debug('Call handler %s', handler.__name__)
-                    if handler(event_obj):
-                        return
+                    handler(event_obj):
                 except NodeProcessed:
                     node_processed = True
                 except Exception as e:
