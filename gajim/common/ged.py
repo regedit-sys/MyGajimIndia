@@ -63,6 +63,15 @@ HandlerFuncT = Callable[[ApplicationEventT], None]
 EventHandlerT = tuple[str, EventPriority, HandlerFuncT]
 
 
+class EventProcessed(Exception):
+    """
+    Raised by event handlers to stop further handling of the event.
+    Unlike `nbxmpp.NodeProcessed`, this exception is not propagated
+    outside `raise_event()`.
+    """
+    pass
+
+
 @dataclass(eq=True, frozen=True, slots=True)
 class EventHandler:
     event: str
@@ -130,6 +139,8 @@ class GlobalEventsDispatcher:
                     handler(event_obj)
                 except NodeProcessed:
                     node_processed = True
+                except EventProcessed:
+                    break
                 except Exception as e:
                     log.error('Error while running %s: %s', entry, e)
                     traceback.print_exc()
