@@ -23,6 +23,7 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
+from typing import TypeVar
 
 try:
     # 3.11+
@@ -57,7 +58,8 @@ class EventPriority(enum.IntEnum):
     POSTGUI = 110
 
 
-HandlerFuncT = Callable[[Any], Any]
+ApplicationEventT = TypeVar('ApplicationEventT', bound=ApplicationEvent)
+HandlerFuncT = Callable[[ApplicationEventT], None]
 EventHandlerT = tuple[str, EventPriority, HandlerFuncT]
 
 
