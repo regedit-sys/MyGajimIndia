@@ -31,6 +31,9 @@ from nbxmpp.task import Task
 from gajim.common import app
 from gajim.common import types
 from gajim.common.events import MucDiscoUpdate
+from gajim.common.events import AccountDiscoInfo
+from gajim.common.events import ServerDiscoInfo
+from gajim.common.events import ServerDiscoItemInfo
 from gajim.common.events import ServerDiscoReceived
 from gajim.common.modules.base import BaseModule
 from gajim.common.modules.contacts import BareContact
@@ -108,6 +111,9 @@ class Discovery(BaseModule):
 
         # this is our own pass_disco()
         self._parse_transports(result)
+
+        app.ged.raise_event(ServerDiscoItemInfo(conn=self._con, info=result))
+
         try:
             self._con.get_module('MUC').pass_disco(result)
             self._con.get_module('HTTPUpload').pass_disco(result)
@@ -134,6 +140,8 @@ class Discovery(BaseModule):
 
         self._account_info = result
 
+        app.ged.raise_event(AccountDiscoInfo(conn=self._con, info=result))
+
         self._con.get_module('MAM').pass_disco(result)
         self._con.get_module('PEP').pass_disco(result)
         self._con.get_module('PubSub').pass_disco(result)
@@ -159,6 +167,8 @@ class Discovery(BaseModule):
         self._log.debug('Server info: %s', result)
 
         self._server_info = result
+
+        app.ged.raise_event(ServerDiscoInfo(conn=self._con, info=result))
 
         self._con.get_module('SecLabels').pass_disco(result)
         self._con.get_module('Blocking').pass_disco(result)

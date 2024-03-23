@@ -45,6 +45,7 @@ from gajim.common.helpers import AdditionalDataDict
 if typing.TYPE_CHECKING:
     from gajim.common.client import Client
     from gajim.common.modules.httpupload import HTTPFileTransfer
+    from nbxmpp.structs import DiscoInfo
 
 ChatListEventT = Union[
     'MessageReceived',
@@ -332,7 +333,28 @@ class GatewayPromptReceived(ApplicationEvent):
     stanza: Any
 
 
-@dataclass
+@dataclass(kw_only=True)
+class AccountDiscoInfo(ApplicationEvent):
+    name: str = field(init=False, default='account-disco-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerDiscoInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-disco-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerDiscoItemInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-disco-item-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
 class ServerDiscoReceived(ApplicationEvent):
     name: str = field(init=False, default='server-disco-received')
 
