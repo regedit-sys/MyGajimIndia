@@ -15,6 +15,7 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import ClassVar
 from typing import Literal
 from typing import overload
 
@@ -85,8 +86,17 @@ from gajim.common.modules.util import LogAdapter
 
 class BaseModule(EventHelper):
 
-    _nbxmpp_extends = ''
-    _nbxmpp_methods: list[str] = []
+    _nbxmpp_extends: ClassVar[str] = ''
+    _nbxmpp_methods: ClassVar[list[str]] = []
+    _nbxmpp_callbacks: dict[str, Any]
+
+    _con: types.Client
+    _client: types.Client
+    _account: str
+    _log: LogAdapter
+    _stored_publish: types.AnyCallableT | None
+
+    handlers: list[StanzaHandler]
 
     def __init__(self,
                  con: types.Client,
@@ -99,9 +109,9 @@ class BaseModule(EventHelper):
         self._client = con
         self._account = con.account
         self._log = self._set_logger(plugin)
-        self._nbxmpp_callbacks: dict[str, Any] = {}
-        self._stored_publish: types.AnyCallableT | None = None
-        self.handlers: list[StanzaHandler] = []
+        self._nbxmpp_callbacks = {}
+        self._stored_publish = None
+        self.handlers = []
 
     @classmethod
     def get_instance(cls, client: types.Client) -> BaseModule:
