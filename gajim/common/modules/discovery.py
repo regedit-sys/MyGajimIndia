@@ -232,6 +232,7 @@ class Discovery(BaseModule):
         self._request_xep0215_services(
             jid=own_jid,
             services=self._external_service_types,
+            timeout=10,
             callback=self._services_received,
         )
 
