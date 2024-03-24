@@ -9,6 +9,8 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Callable
+from typing import Literal
 from typing import TYPE_CHECKING
 
 from collections.abc import Callable
@@ -24,10 +26,10 @@ if TYPE_CHECKING:
     from gajim.common.jingle_transport import JingleTransport
 
 
-contents: dict[str, Any] = {}
+contents: dict[str, Callable[[nbxmpp.Node], type[JingleContent]]] = {}
 
 
-def get_jingle_content(node: nbxmpp.Node):
+def get_jingle_content(node: nbxmpp.Node) -> type[JingleContent]:
     namespace = node.getNamespace()
     if namespace in contents:
         return contents[namespace](node)
@@ -44,10 +46,28 @@ class JingleContent:
     An abstraction of content in Jingle sessions
     '''
 
+    session: JingleSession
+    transport: JingleTransport
+    creator: Literal['initiator', 'responder'] | None
+    name: str | None
+    accepted: bool
+    sent: bool
+    negotiated: bool
+    media: str | None
+    senders: str
+
+    allow_sending: bool
+    file_props: FileProp | None
+
+    callbacks: dict[
+        str,
+        list[Callable[[nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str], None]]
+    ]
+
     def __init__(self,
                  session: JingleSession,
                  transport: JingleTransport | None,
-                 senders: str | None
+                 senders: str | None = None,
                  ) -> None:
 
         self.session = session
@@ -55,13 +75,17 @@ class JingleContent:
         # will be filled by JingleSession.add_content()
         # don't uncomment these lines, we will catch more buggy code then
         # (a JingleContent not added to session shouldn't send anything)
-        self.creator: str | None = None
-        self.name: str | None = None
+        # TODO: rework to move JingleContent construction into add_content()
+        #       and pass all required fields directly into __init__()
+        self.creator = None
+        self.name = None
         self.accepted = False
         self.sent = False
         self.negotiated = False
 
-        self.media: str | None = None
+        # will be set by derived __init__()
+        # TODO: rework to pass this directly into base __init__()
+        self.media = None
 
         self.senders = senders
         if self.senders is None:
@@ -71,11 +95,9 @@ class JingleContent:
         self.allow_sending = True
 
         # These were found by the Politie
-        self.file_props: FileProp | None = None
+        self.file_props = None
 
-        self.callbacks: dict[str, list[Callable[
-            [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
-            None]]] = {
+        self.callbacks = {
             # these are called when *we* get stanzas
             'content-accept': [self.__on_transport_info,
                                self.__on_content_accept],
@@ -106,6 +128,22 @@ class JingleContent:
             'session-terminate-sent': [],
         }
 
+    def setup(self):
+        '''
+        Called after the content is added to the session and all required
+        fields are filled.
+        FIXME: "required fields" really ought to be filled in __init__().
+               Ideally, that signature should be changed and content object creation
+               should be "fused" with JingleSession.add_content() such that all
+               required fields are never unset.
+        '''
+        pass
+
+    def wecreated(self) -> bool:
+        print(f"XXX: content({id(self):#x}.wecreated(): self.creator={self.creator}, self.session.weinitiate={self.session.weinitiate}")
+        assert self.creator is not None
+        return (self.creator == 'initiator') == self.session.weinitiate
+
     def is_ready(self) -> bool:
         return self.accepted and not self.sent
 
@@ -122,11 +160,10 @@ class JingleContent:
             self.negotiated = True
             self.session.content_negotiated(self.media)
 
-    def add_remote_candidates(self, candidates):
+    def on_remote_candidates(self):
         '''
-        Add a list of candidates to the list of remote candidates
+        Called when transport has new remote candidates
         '''
-        self.transport.remote_candidates = candidates
 
     def on_stanza(self,
                   stanza: nbxmpp.Node,
@@ -158,10 +195,9 @@ class JingleContent:
         '''
         Got a new transport candidate
         '''
-        candidates = self.transport.parse_transport_stanza(
-            content.getTag('transport'))
-        if candidates:
-            self.add_remote_candidates(candidates)
+        self.transport.parse_transport_stanza(content.getTag('transport'))
+        if self.transport.remote_candidates:
+            self.on_remote_candidates()
 
     def __content(self,
                   payload: list[nbxmpp.Node] | None = None
@@ -190,14 +226,17 @@ class JingleContent:
         Sends a candidate-error when we can't connect to a candidate.
         '''
         content = self.__content()
-        tp = self.transport.make_transport(add_candidates=False)
+        tp = self.transport.make_transport(candidates=[])
         tp.addChild(name='candidate-error')
         content.addChild(node=tp)
         self.session.send_transport_info(content)
 
     def send_description_info(self) -> None:
         content = self.__content()
-        self._fill_content(content)
+        self._fill_content(content, is_description_info=True)
+        if not content.kids:
+            print(f"XXX: content({id(self):#X}.send_description_info(): not sending empty description-info")
+            return
         self.session.send_description_info(content)
 
     def __fill_jingle_stanza(self,
@@ -209,52 +248,10 @@ class JingleContent:
         '''
         Add our things to session-initiate stanza
         '''
-        self._fill_content(content)
+        self._fill_content(content, is_description_info=False)
         self.sent = True
         content.addChild(node=self.transport.make_transport())
-
-    def _fill_content(self, content: nbxmpp.Node) -> None:
-        description_node = nbxmpp.simplexml.Node(
-            tag=Namespace.JINGLE_FILE_TRANSFER_5 + ' description')
-        file_tag = description_node.setTag('file')
-        if self.file_props.name:
-            node = nbxmpp.simplexml.Node(tag='name')
-            node.addData(self.file_props.name)
-            file_tag.addChild(node=node)
-        if self.file_props.date:
-            node = nbxmpp.simplexml.Node(tag='date')
-            node.addData(self.file_props.date)
-            file_tag.addChild(node=node)
-        if self.file_props.size:
-            node = nbxmpp.simplexml.Node(tag='size')
-            node.addData(self.file_props.size)
-            file_tag.addChild(node=node)
-        if self.file_props.type_ == 'r':
-            if self.file_props.hash_:
-                file_tag.addChild('hash', attrs={'algo': self.file_props.algo},
-                                  namespace=Namespace.HASHES_2,
-                                  payload=self.file_props.hash_)
-        else:
-            # if the file is less than 10 mb, then it is small
-            # lets calculate it right away
-            if self.file_props.size < 10000000 and not self.file_props.hash_:
-                hash_data = self._compute_hash()
-                if hash_data:
-                    file_tag.addChild(node=hash_data)
-                pjid = app.get_jid_without_resource(self.session.peerjid)
-                file_info = {'name': self.file_props.name,
-                             'file-name': self.file_props.file_name,
-                             'hash': self.file_props.hash_,
-                             'size': self.file_props.size,
-                             'date': self.file_props.date,
-                             'peerjid': pjid
-                             }
-                self.session.connection.get_module('Jingle').set_file_info(
-                    file_info)
-        desc = file_tag.setTag('desc')
-        if self.file_props.desc:
-            desc.setData(self.file_props.desc)
-        content.addChild(node=description_node)
+        print(f"XXX: content({id(self):#x}.__fill_jingle_stanza(): sent=True")
 
     def destroy(self) -> None:
         self.callbacks = None

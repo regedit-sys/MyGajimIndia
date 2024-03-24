@@ -25,6 +25,7 @@ import logging
 import time
 from collections.abc import Callable
 from enum import Enum
+from enum import auto
 from enum import unique
 
 import nbxmpp
@@ -48,6 +49,7 @@ from gajim.common.jingle_transport import JingleTransportIBB
 
 if TYPE_CHECKING:
     from gajim.common.jingle_transport import JingleTransport
+    from gajim.common.modules.jingle import Jingle
 
 
 log = logging.getLogger('app.c.jingle_session')
@@ -60,6 +62,15 @@ JINGLE_EVENTS = {
     'jingle-ft-cancelled-received': events.JingleFtCancelledReceived,
     'jingle-error-received': events.JingleErrorReceived
 }
+
+
+@unique
+class JingleSessionKind(Enum):
+    """
+    High-level type of Jingle session
+    """
+    RTP = auto()
+    FILE_TRANSFER = auto()
 
 
 # FIXME: Move it to JingleSession.States?
@@ -99,14 +110,40 @@ class JingleSession:
     This represents one jingle session, that is, one or more content types
     negotiated between an initiator and a responder.
     '''
+    contents: dict[tuple[str, str], JingleContent]
+    connection: Client
+    ourjid: str
+    peerjid: str
+    initiator: str
+    responder: str
+    weinitiate: bool
+    werequest: bool
+    kind: JingleSessionKind
+    state: JingleStates
+    request: bool
+    accepted: bool
+
+    sid: str
+    iq_ids: list[str]
+    callbacks: dict[
+        str,
+        list[
+            Callable[
+                [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
+                None
+            ]
+        ]
+    ]
 
     def __init__(self,
                  con: Client,
-                 weinitiate: bool,
+                 *,
+                 kind: JingleSessionKind,
                  jid: str,
+                 weinitiate: bool,
+                 werequest: bool = False,
                  iq_id: str | None = None,
                  sid: str | None = None,
-                 werequest: bool = False
                  ) -> None:
         '''
         con -- connection object,
@@ -114,7 +151,7 @@ class JingleSession:
         jid - jid of the other entity
         '''
         # negotiated contents
-        self.contents: dict[tuple[str, str], JingleContent] = {}
+        self.contents = {}
         self.connection = con  # connection to use
         # our full jid
         self.ourjid = str(self.connection.get_own_jid())
@@ -127,7 +164,8 @@ class JingleSession:
         self.weinitiate = weinitiate
         # Are we requesting or offering a file?
         self.werequest = werequest
-        self.request = False
+        # What high-level kind is this session? (RTP / file transfer)
+        self.kind = kind
         # what state is session in? (one from JingleStates)
         self.state = JingleStates.ENDED
         if not sid:
@@ -139,15 +177,12 @@ class JingleSession:
             self.iq_ids = [iq_id]
         else:
             self.iq_ids = []
+        self.request = False  # is this session requesting a file
         self.accepted = True  # is this session accepted by user
-        # Tells whether this session is a file transfer or not
-        self.session_type_ft = False
         # callbacks to call on proper contents
         # use .prepend() to add new callbacks, especially when you're going
         # to send error instead of ack
-        self.callbacks: dict[str, list[Callable[
-            [nbxmpp.Node, nbxmpp.Node, nbxmpp.Node | None, str],
-            None]]] = {
+        self.callbacks = {
             'content-accept': [self.__ack,
                                self.__on_content_accept,
                                self.__broadcast],
@@ -230,6 +265,9 @@ class JingleSession:
             reason.addChild('cancel')
         self._session_terminate(reason)
 
+    def get_media(self) -> set[str]:
+        return { c.media for c in self.contents.values() }
+
     def get_content(self,
                     media: str | None = None,
                     name: str | None = None
@@ -263,9 +301,11 @@ class JingleSession:
         content.creator = creator
         content.name = name
         self.contents[(creator, name)] = content
-        if (creator == 'initiator') == self.weinitiate:
+        if content.wecreated():
             # The content is from us, accept it
             content.accepted = True
+        # TODO: remove this hack (see JingleContent.{setup,__init__}())
+        content.setup()
 
     def remove_content(self,
                        creator: str,
@@ -304,17 +344,22 @@ class JingleSession:
     def on_session_state_changed(self,
                                  content: JingleContent | None = None
                                  ) -> None:
+        print(f"XXX: session({id(self):#x}.on_session_state_changed(): cur={self.state}")
         if self.state == JingleStates.ENDED:
             # Session not yet started, only one action possible:
             # session-initiate
             if self.is_ready() and self.weinitiate:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): session-initiate")
                 self.__session_initiate()
+            elif self.weinitiate:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): ready=False, not initiating")
+            else:
+                print(f"XXX: session({id(self):#x}.on_session_state_changed(): weinitiate=False(???), not initiating")
         elif self.state == JingleStates.PENDING:
             # We can either send a session-accept or a content-add
             if self.is_ready() and not self.weinitiate:
                 self.__session_accept()
-            elif (content and
-                  (content.creator == 'initiator') == self.weinitiate):
+            elif content and content.wecreated():
                 self.__content_add(content)
             elif content and self.weinitiate:
                 self.__content_accept(content)
@@ -323,11 +368,8 @@ class JingleSession:
             # we are sending a file we can only use session_initiate.
             if not content:
                 return
-            is_initiator = content.creator == 'initiator'
-            we_created_content = is_initiator == self.weinitiate
-            if we_created_content and content.media == 'file':
-                self.__session_initiate()
-            if we_created_content:
+            assert content.media != 'file'
+            if content.wecreated():
                 # We initiated this content. It's a pending content-add.
                 self.__content_add(content)
             else:
@@ -352,6 +394,7 @@ class JingleSession:
         '''
         Mark the session as ready to be started
         '''
+        print(f"XXX: session({id(self):#x}.start_session()")
         self.accepted = True
         self.on_session_state_changed()
 
@@ -437,6 +480,13 @@ class JingleSession:
                    error: nbxmpp.Node,
                    action: str
                    ) -> None:
+        print('\n'.join((
+            f'XXX: session.__on_error:',
+            f'  - action: {action}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - error: {error}',
+        )))
         # FIXME
         text = error.getTagData('text')
         error_name = None
@@ -647,8 +697,10 @@ class JingleSession:
         # If we are not receiving a file
         # Check if there's already a session with this user:
         if contents[0].media != 'file':
-            jingle_module = self.connection.get_module('Jingle')
-            for session in jingle_module.get_jingle_sessions(self.peerjid):
+            jingle_module: Jingle = self.connection.get_module('Jingle')
+            for session in (s for s
+                            in jingle_module.get_jingle_sessions(jid=self.peerjid)
+                            if 'file' not in s.get_media()):
                 if session is not self:
                     reason = nbxmpp.Node('reason')
                     alternative_session = reason.setTag('alternative-session')
@@ -737,6 +789,13 @@ class JingleSession:
                                error: nbxmpp.Node | None,
                                action: str
                                ) -> None:
+        print('\n'.join((
+            f'XXX: session.__on_session_terminate:',
+            f'  - action: {action}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - error: {error}',
+        )))
         self.connection.get_module('Jingle').delete_jingle_session(self.sid)
         reason, text = self.__reason_from_stanza(jingle)
         if reason not in ('success', 'cancel', 'decline'):
@@ -754,7 +813,7 @@ class JingleSession:
             self._raise_event('jingle-disconnected-received',
                               media=None,
                               reason=text)
-        if reason == 'cancel' and self.session_type_ft:
+        if reason == 'cancel' and self.kind == JingleSessionKind.FILE_TRANSFER:
             self._raise_event('jingle-ft-cancelled-received',
                               media=None,
                               reason=text)
@@ -782,26 +841,27 @@ class JingleSession:
         contents_rejected: list[tuple[str, str]] = []
         reasons: set[str] = set()
         for element in jingle.iterTags('content'):
-            transport = get_jingle_transport(element.getTag('transport'))
-            if transport:
-                transport.ourjid = self.ourjid
+            transport_type = get_jingle_transport(element.getTag('transport'))
             content_type = get_jingle_content(element.getTag('description'))
-            if content_type:
-                try:
-                    if transport:
-                        content = content_type(self, transport=transport)
-                        self.add_content(element['name'],
-                                         content,
-                                         'peer')
-                        contents.append(content)
-                    else:
-                        reasons.add('unsupported-transports')
-                        contents_rejected.append((element['name'], 'peer'))
-                except JingleContentSetupException:
-                    reasons.add('failed-application')
-            else:
+
+            if not content_type:
                 contents_rejected.append((element['name'], 'peer'))
                 reasons.add('unsupported-applications')
+            elif not transport_type:
+                reasons.add('unsupported-transports')
+                contents_rejected.append((element['name'], 'peer'))
+            else:
+                try:
+                    transport = transport_type(element.getTag('transport'))
+                    transport.ourjid = self.ourjid
+
+                    content = content_type(self, transport=transport)
+                    self.add_content(element['name'],
+                                     content,
+                                     'peer')
+                    contents.append(content)
+                except JingleContentSetupException:
+                    reasons.add('failed-application')
         failure_reason = None
         # Store the first reason of failure
         for reason in ('failed-application', 'unsupported-transports',
@@ -874,6 +934,15 @@ class JingleSession:
             err.setTag(jingle_error, namespace=Namespace.JINGLE_ERRORS)
         if text:
             err.setTagData('text', text)
+        print('\n'.join((
+            f'XXX: session.__send_error:',
+            f'  - err_stanza: {err_stanza}',
+            f'  - stanza: {stanza}',
+            f'  - jingle_error: {jingle_error}',
+            f'  - error: {error}',
+            f'  - text: {text}',
+            f'  - type: {type_}',
+        )))
         self.connection.connection.send(err_stanza)
         self.__dispatch_error(jingle_error or error, text, type_)
 
@@ -942,6 +1011,14 @@ class JingleSession:
             text = f'{reason_text} ({text})'
         else:
             text = reason_text
+        print('\n'.join((
+            f'XXX: session._session_terminate:',
+            f'  - reason: {reason}',
+            f'  - stanza: {stanza}',
+            f'  - jingle: {jingle}',
+            f'  - reason_text: {reason_text}',
+            f'  - text: {text}',
+        )))
         self.connection.get_module('Jingle').delete_jingle_session(self.sid)
         self._raise_event('jingle-disconnected-received',
                           media=None,

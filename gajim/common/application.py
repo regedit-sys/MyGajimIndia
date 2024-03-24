@@ -223,11 +223,10 @@ class CoreApplication(ged.EventHelper):
             accounts_to_disconnect.pop(event.account)
             if not accounts_to_disconnect:
                 self._quit_app()
-                return
 
-        app.ged.register_event_handler('account-disconnected',
-                                       ged.CORE,
-                                       _on_disconnect)
+        self.register_events([
+            ('account-disconnected', ged.CORE, _on_disconnect),
+        ])
 
         for client in accounts_to_disconnect.values():
             client.change_status('offline', kwargs.get('message', ''))

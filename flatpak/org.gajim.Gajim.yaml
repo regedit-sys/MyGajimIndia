@@ -319,6 +319,15 @@ modules:
         url: https://files.pythonhosted.org/packages/py3/t/typing_extensions/typing_extensions-4.10.0-py3-none-any.whl
         sha256: 69b1a937c3a517342112fb4c6df7e72fc39a38e7891a5730ed4985b5214b5475
 
+  - name: python3-attrs
+    buildsystem: simple
+    build-commands:
+      - pip3 install attrs-23.1.0-py3-none-any.whl
+    sources:
+      - type: file
+        url: https://files.pythonhosted.org/packages/py3/a/attrs/attrs-23.1.0-py3-none-any.whl
+        sha256: 1f28b4522cdc2fb4256ac1a020c78acf9cba2c6b461ccd2c126f3aa8e8335d04
+
   # OMEMO dependencies
   - name: python3-qrcode
     buildsystem: simple

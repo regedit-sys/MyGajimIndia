@@ -35,6 +35,8 @@ from gajim.common.helpers import AdditionalDataDict
 if typing.TYPE_CHECKING:
     from gajim.common.client import Client
     from gajim.common.modules.httpupload import HTTPFileTransfer
+    from nbxmpp.structs import DiscoInfo
+    from gajim.common.modules.discovery import ExternalService
 
 ChatListEventT = Union[
     'MessageReceived',
@@ -322,7 +324,35 @@ class GatewayPromptReceived(ApplicationEvent):
     stanza: Any
 
 
-@dataclass
+@dataclass(kw_only=True)
+class AccountDiscoInfo(ApplicationEvent):
+    name: str = field(init=False, default='account-disco-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerDiscoInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-disco-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerDiscoItemInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-disco-item-info')
+    conn: 'Client'
+    info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerExternalServicesInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-external-services-info')
+    conn: 'Client'
+    info: list['ExternalService']
+
+
+@dataclass(kw_only=True)
 class ServerDiscoReceived(ApplicationEvent):
     name: str = field(init=False, default='server-disco-received')
 
@@ -478,7 +508,18 @@ class ReceiptReceived(ApplicationEvent):
 
 
 @dataclass
+class CallStarting(ApplicationEvent):
+    """This event indicates that we are in process of starting a call with an abstract contact,
+    and as there was no Jingle communication we do not know the answering resource yet."""
+    name: str = field(init=False, default='call-starting')
+    account: str
+    bare_jid: JID
+
+
+@dataclass
 class CallStarted(ApplicationEvent):
+    """This event indicates that we have established some sort of Jingle communication
+    with a specific resource."""
     name: str = field(init=False, default='call-started')
     account: str
     resource_jid: JID

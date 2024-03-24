@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import TYPE_CHECKING
 
 import logging
 from collections.abc import Callable
@@ -17,11 +18,13 @@ from logging import LoggerAdapter
 import nbxmpp
 from nbxmpp.const import MessageType
 from nbxmpp.namespaces import Namespace
+from nbxmpp.modules.util import make_func_arguments_string
 from nbxmpp.protocol import JID
 from nbxmpp.protocol import Message
 from nbxmpp.structs import EMEData
 from nbxmpp.structs import MessageProperties
 from nbxmpp.task import Task
+from nbxmpp.task import IqRequestTask
 
 from gajim.common import app
 from gajim.common import types
@@ -29,6 +32,9 @@ from gajim.common.const import EME_MESSAGES
 from gajim.common.const import KindConstant
 from gajim.common.events import MessageUpdated
 from gajim.common.modules.misc import parse_correction
+
+if TYPE_CHECKING:
+    from gajim.common.modules.base import BaseModule
 
 
 def from_xs_boolean(value: str | bool) -> bool:
@@ -118,6 +124,38 @@ def as_task(func: Any) -> Any:
             task_.add_done_callback(callback)
         task_.start()
         return task_
+    return func_wrapper
+
+
+def as_iq_request_task(func):
+    """
+    This is a port of `nbxmpp.task.iq_request_task` to Gajim.
+
+    We can't use it directly as Gajim's BaseModule do not inherit from nbxmpp's
+    BaseModule, thus we need an extra level of indirection to get a hold of
+    `nbxmpp.client.Client`.
+    """
+    @wraps(func)
+    def func_wrapper(self: 'BaseModule',
+                     *args,
+                     timeout: int | None = None,
+                     callback: Callable[..., Any] | None = None,
+                     user_data: Any = None,
+                     **kwargs):
+
+        if self._log.isEnabledFor(logging.INFO):
+            self._log.info(make_func_arguments_string(func, self, args, kwargs))
+        task = IqRequestTask(func(self, *args, **kwargs),
+                             self._log,  # noqa (nbxmpp passes a LogAdapter too)
+                             self._client.connection)
+        task.set_timeout(timeout)
+        self._client.connection.add_task(task)
+        task.set_finalize_func(self._client.connection.remove_task)
+        task.set_user_data(user_data)
+        if callback is not None:
+            task.add_done_callback(callback)
+        task.start()
+        return task
     return func_wrapper
 
 

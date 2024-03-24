@@ -10,7 +10,7 @@
 
 from __future__ import annotations
 
-from typing import cast
+from typing import cast, Callable, TYPE_CHECKING
 
 import gettext
 import importlib.resources
@@ -145,5 +145,10 @@ class Translation:
         g_ = self.translation.gettext
         p_ = self.translation.pgettext
 
+
+if TYPE_CHECKING:
+    _: Callable[[str], str] = gettext.NullTranslations().gettext
+    g_: Callable[[str], str] = gettext.NullTranslations().gettext
+    p_: Callable[[str, str], str] = gettext.NullTranslations().pgettext
 
 _trans = Translation()

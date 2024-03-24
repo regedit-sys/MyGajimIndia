@@ -470,10 +470,10 @@ class XMLConsoleWindow(Gtk.ApplicationWindow, EventHelper):
 
         tag.set_property('invisible', value)
 
-    def _on_stanza_received(self, event: StanzaReceived):
+    def _on_stanza_received(self, event: StanzaReceived) -> None:
         self._print_stanza(event, 'incoming')
 
-    def _on_stanza_sent(self, event: StanzaSent):
+    def _on_stanza_sent(self, event: StanzaSent) -> None:
         self._print_stanza(event, 'outgoing')
 
     def _print_stanza(self,

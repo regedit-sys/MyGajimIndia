@@ -9,10 +9,14 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import Callable
+from typing import TypeAlias
 
+import enum
 import logging
 import socket
 import uuid
+from enum import Enum
 from enum import IntEnum
 from enum import unique
 
@@ -29,13 +33,18 @@ from gajim.common import app
 from gajim.common.client import Client
 from gajim.common.file_props import FileProp
 from gajim.common.jingle_content import JingleContent
+from gajim.common.helpers import TlsFingerprint
+from gajim.common.helpers import TlsFingerprintHash
 
 log = logging.getLogger('gajim.c.jingle_transport')
 
-transports: dict[str, Any] = {}
+# we need this because JingleTransport impls have different __init__() signature than the base class
+JingleTransportDerived: TypeAlias = 'JingleTransportIBB|JingleTransportICEUDP|JingleTransportSocks5'
+
+transports: dict[str, Callable[[nbxmpp.Node], type[JingleTransportDerived]]] = {}
 
 
-def get_jingle_transport(node: nbxmpp.Node):
+def get_jingle_transport(node: nbxmpp.Node) -> type[JingleTransportDerived]:
     namespace = node.getNamespace()
     if namespace in transports:
         return transports[namespace](node)
@@ -51,27 +60,97 @@ class TransportType(IntEnum):
     IBB = 3
 
 
+@unique
+class JingleTlsRole(Enum):
+    '''
+    Possible values for the setup attribute of a fingerprint element
+    '''
+    ActPass = enum.auto()
+    Active = enum.auto()
+    Passive = enum.auto()
+
+
+_JINGLE_TLS_ROLE = [
+    ("active", JingleTlsRole.Active),
+    ("actpass", JingleTlsRole.ActPass),
+    ("passive", JingleTlsRole.Passive),
+]
+JINGLE_TLS_ROLE_FROM_STR = { k: v for k, v in _JINGLE_TLS_ROLE }
+JINGLE_TLS_ROLE_TO_STR = { v: k for k, v in _JINGLE_TLS_ROLE }
+
+_JINGLE_TLS_HASH = [
+    ("sha-256", TlsFingerprintHash.SHA256),
+]
+JINGLE_TLS_HASH_FROM_STR = { k: v for k, v in _JINGLE_TLS_HASH }
+JINGLE_TLS_HASH_TO_STR = { v: k for k, v in _JINGLE_TLS_HASH }
+
+
+class JingleTlsFingerprint(TlsFingerprint):
+    role: JingleTlsRole
+
+    def __init__(self, fpr: bytes, hash: TlsFingerprintHash, role: JingleTlsRole):
+        super().__init__(fpr=fpr, hash=hash)
+        self.role = role
+
+    def __str__(self):
+        return ' '.join((
+            f'a=fingerprint:{self.get_hash()} {self.get_hex()}',
+            f'a=setup:{self.get_role()}',
+        ))
+
+    def get_hash(self) -> str:
+        return JINGLE_TLS_HASH_TO_STR[self.hash]
+
+    def get_role(self) -> str:
+        return JINGLE_TLS_ROLE_TO_STR[self.role]
+
+    @classmethod
+    def from_fingerprint(cls, fpr: str, hash: str, role: str) -> JingleTlsFingerprint:
+        return cls(
+            fpr=TlsFingerprint._parse_hex(fpr),
+            hash=JINGLE_TLS_HASH_FROM_STR[hash],
+            role=JINGLE_TLS_ROLE_FROM_STR[role],
+        )
+
+    @classmethod
+    def from_obj(cls, obj: TlsFingerprint, role: JingleTlsRole) -> JingleTlsFingerprint:
+        # TODO: this is kind of dirty
+        #       find a way to construct JingleTlsFingerprint directly from TlsCredentials
+        return cls(
+            fpr=obj.fpr,
+            hash=obj.hash,
+            role=role,
+        )
+
+
 class JingleTransport:
     '''
     An abstraction of a transport in Jingle sessions
     '''
 
     __slots__ = ['type_', 'candidates', 'remote_candidates', 'connection',
-                 'file_props', 'ourjid', 'sid']
+                 'file_props', 'ourjid', 'sid', 'all_remote_candidates']
+
+    type_: TransportType
+    candidates: list[dict[str, Any]]
+    remote_candidates: list[Any]
+    all_remote_candidates: list[Any]
+
+    connection: Client | None
+    file_props: FileProp | None
+    ourjid: str | None
+    sid: str | None
 
     def __init__(self, type_: TransportType) -> None:
         self.type_ = type_
-        self.candidates: list[dict[str, Any]] = []
-        self.remote_candidates: list[dict[str, Any]] = []
+        self.candidates = []
+        self.remote_candidates = []
+        self.all_remote_candidates = []
 
-        self.connection: Client | None = None
-        self.file_props: FileProp | None = None
-        self.ourjid: str | None = None
-        self.sid: str | None = None
-
-    def _iter_candidates(self):
-        for candidate in self.candidates:
-            yield self.make_candidate(candidate)
+        self.connection = None
+        self.file_props = None
+        self.ourjid = None
+        self.sid = None
 
     def make_candidate(self, candidate: dict[str, Any]) -> Any:
         '''
@@ -85,19 +164,21 @@ class JingleTransport:
         Build a transport stanza with the given candidates (or self.candidates
         if candidates is None)
         '''
-        if not candidates:
-            candidates = list(self._iter_candidates())
-        else:
-            candidates = (self.make_candidate(candidate) for candidate
-                          in candidates)
-        transport = nbxmpp.Node('transport', payload=candidates)
+        payload = []
+
+        payload.extend(
+            self.make_candidate(c)
+            for c
+            in (candidates if candidates is not None else self.candidates)
+        )
+
+        transport = nbxmpp.Node('transport', payload=payload)
         return transport
 
-    def parse_transport_stanza(self, transport: nbxmpp.Node) -> list[Any]:
+    def parse_transport_stanza(self, transport: nbxmpp.Node):
         '''
         Return the list of transport candidates from a transport stanza
         '''
-        return []
 
     def set_connection(self, conn: Client) -> None:
         self.connection = conn
@@ -119,11 +200,12 @@ class JingleTransportSocks5(JingleTransport):
     Socks5 transport in jingle scenario
     Note: Don't forget to call set_file_props after initialization
     '''
+
+    remote_candidates: list[dict[str, Any]]
+
     def __init__(self, node: nbxmpp.Node | None = None) -> None:
         JingleTransport.__init__(self, TransportType.SOCKS5)
-        self.connection = None
-        self.remote_candidates: list[dict[str, Any]] = []
-        self.sid: str | None = None
+
         if node and node.getAttr('sid'):
             self.sid = node.getAttr('sid')
 
@@ -142,13 +224,12 @@ class JingleTransportSocks5(JingleTransport):
 
     def make_transport(self,
                        candidates: list[dict[str, Any]] | None = None,
-                       add_candidates: bool = True
                        ) -> nbxmpp.Node:
-        if add_candidates:
+        if candidates is None:
             self._add_local_ips_as_candidates()
             self._add_additional_candidates()
             self._add_proxy_candidates()
-            transport = JingleTransport.make_transport(self, candidates)
+            transport = JingleTransport.make_transport(self, self.candidates)
         else:
             transport = nbxmpp.Node('transport')
         transport.setNamespace(Namespace.JINGLE_BYTESTREAM)
@@ -344,7 +425,7 @@ class JingleTransportSocks5(JingleTransport):
 
     def get_content(self) -> JingleContent | None:
         sesn = self.connection.get_module('Jingle').get_jingle_session(
-            self.ourjid, self.file_props.sid)
+            sid=self.file_props.sid)
         for content in sesn.contents.values():
             if content.transport == self:
                 return content
@@ -356,7 +437,7 @@ class JingleTransportSocks5(JingleTransport):
         if not self.connection:
             return
         sesn = self.connection.get_module('Jingle').get_jingle_session(
-            self.ourjid, self.file_props.sid)
+            sid=self.file_props.sid)
         if sesn is None:
             return
 
@@ -398,6 +479,7 @@ class JingleTransportSocks5(JingleTransport):
 
 
 class JingleTransportIBB(JingleTransport):
+    block_sz: str
 
     def __init__(self,
                  node: nbxmpp.Node | None = None,
@@ -411,12 +493,12 @@ class JingleTransportIBB(JingleTransport):
         else:
             self.block_sz = '4096'
 
-        self.connection = None
-        self.sid: str | None = None
         if node and node.getAttr('sid'):
             self.sid = node.getAttr('sid')
 
-    def make_transport(self) -> nbxmpp.Node:
+    def make_transport(self,
+                       candidates: list[dict[str, Any]] | None = None
+                       ) -> nbxmpp.Node:
         transport = nbxmpp.Node('transport')
         transport.setNamespace(Namespace.JINGLE_IBB)
         transport.setAttr('block-size', self.block_sz)
@@ -425,8 +507,15 @@ class JingleTransportIBB(JingleTransport):
 
 
 class JingleTransportICEUDP(JingleTransport):
+    __slots__ = ['our_fingerprint', 'peer_fingerprint']
+
+    our_fingerprint: JingleTlsFingerprint | None
+    peer_fingerprint: JingleTlsFingerprint | None
+
     def __init__(self, node: nbxmpp.Node | None) -> None:
         JingleTransport.__init__(self, TransportType.ICEUDP)
+        self.our_fingerprint = None
+        self.peer_fingerprint = None
 
     def make_candidate(self, candidate) -> nbxmpp.Node:
         types = {
@@ -460,16 +549,51 @@ class JingleTransportICEUDP(JingleTransport):
                        ) -> nbxmpp.Node:
         transport = JingleTransport.make_transport(self, candidates)
         transport.setNamespace(Namespace.JINGLE_ICE_UDP)
+
+        # NOTE: assume that if candidates is [], we are sending an error stanza.
+        #       Otherwise, we are sending something, either a full transport or
+        #       a transport-info, and thus send the fingerprint just to be sure.
+        #       Consequently, `candidates != []` is not the same as `candidates`
+        #       here!
+        if self.our_fingerprint and candidates != []:
+            print(f"XXX: transport({id(self):#x}): sending our fingerprint: {self.our_fingerprint}")
+            fingerprint = nbxmpp.Node(
+                tag='fingerprint',
+                attrs={
+                    'hash': self.our_fingerprint.get_hash(),
+                    'setup': self.our_fingerprint.get_role(),
+                },
+                payload=self.our_fingerprint.get_hex(),
+            )
+            fingerprint.setNamespace(Namespace.JINGLE_DTLS)
+            transport.addChild(node=fingerprint)
+        elif candidates != []:
+            print(f"XXX: transport({id(self):#x}): not sending our fingerprint")
+        else:
+            print(f"XXX: transport({id(self):#x}): sending empty transport")
+
         if self.candidates and self.candidates[0].username and \
                 self.candidates[0].password:
             transport.setAttr('ufrag', self.candidates[0].username)
             transport.setAttr('pwd', self.candidates[0].password)
         return transport
 
-    def parse_transport_stanza(self,
-                               transport: nbxmpp.Node
-                               ) -> list[Farstream.Candidate]:
-        candidates: list[Farstream.Candidate] = []
+    def parse_transport_stanza(self, transport: nbxmpp.Node):
+        fingerprint = transport.getTag('fingerprint', namespace=Namespace.JINGLE_DTLS)
+        if fingerprint:
+            # FIXME do not accept a new fingerprint if we have one, instead verify that they match
+            if self.peer_fingerprint:
+                log.warning(f"DTLS peer fingerprint received twice")
+
+            self.peer_fingerprint = JingleTlsFingerprint.from_fingerprint(
+                fpr=fingerprint.getData(),
+                hash=fingerprint.getAttr('hash'),
+                role=fingerprint.getAttr('setup'),
+            )
+            print(f"XXX: transport({id(self):#x}): got peer fingerprint: {self.peer_fingerprint}")
+        elif not self.peer_fingerprint:
+            print(f"XXX: transport({id(self):#x}): did not get peer fingerprint")
+
         for candidate in transport.iterTags('candidate'):
             foundation = str(candidate['foundation'])
             component_id = int(candidate['component'])
@@ -505,11 +629,10 @@ class JingleTransportICEUDP(JingleTransport):
                                                 proto, priority, type_,
                                                 username, password, ttl)
 
-            candidates.append(cand)
-        self.remote_candidates.extend(candidates)
-        return candidates
+            self.remote_candidates.append(cand)
+            self.all_remote_candidates.append(cand)
 
 
-transports[Namespace.JINGLE_ICE_UDP] = JingleTransportICEUDP
-transports[Namespace.JINGLE_BYTESTREAM] = JingleTransportSocks5
-transports[Namespace.JINGLE_IBB] = JingleTransportIBB
+transports[Namespace.JINGLE_ICE_UDP] = lambda _: JingleTransportICEUDP
+transports[Namespace.JINGLE_BYTESTREAM] = lambda _: JingleTransportSocks5
+transports[Namespace.JINGLE_IBB] = lambda _: JingleTransportIBB

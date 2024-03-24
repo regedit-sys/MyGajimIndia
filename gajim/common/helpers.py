@@ -19,7 +19,9 @@ from __future__ import annotations
 
 from typing import Any
 from typing import TYPE_CHECKING
+from typing import TypeAlias
 
+import enum
 import collections
 import copy
 import functools
@@ -53,6 +55,9 @@ import precis_i18n.codec  # noqa: F401
 import qrcode
 from cryptography import x509
 from cryptography.hazmat.backends import default_backend
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
 from gi.repository import GdkPixbuf
 from gi.repository import Gio
 from gi.repository import GLib
@@ -115,6 +120,14 @@ URL_REGEX = re.compile(
 
 class InvalidFormat(Exception):
     pass
+
+
+def ergo(ante, cons) -> bool:
+    return not bool(ante) or bool(cons)
+
+
+def equi(ante, cons) -> bool:
+    return bool(ante) == bool(cons)  # ergo(ante, cons) and ergo(cons, ante)
 
 
 def parse_jid(jidstring: str) -> str:
@@ -522,7 +535,7 @@ def get_full_jid_from_iq(iq_obj: Iq) -> str | None:
     jid = iq_obj.getFrom()
     if jid is None:
         return None
-    return parse_jid(str(iq_obj.getFrom()))
+    return parse_jid(jid)
 
 
 def get_jid_from_iq(iq_obj: Iq) -> str | None:
@@ -654,6 +667,8 @@ def get_optional_features(account: str) -> list[str]:
         features.append(Namespace.JINGLE_RTP_AUDIO)
         features.append(Namespace.JINGLE_RTP_VIDEO)
         features.append(Namespace.JINGLE_ICE_UDP)
+        if app.is_installed('AV_DTLS'):
+            features.append(Namespace.JINGLE_DTLS)
 
     # Give plugins the possibility to add their features
     app.plugin_manager.extension_point('update_caps', account, features)
@@ -1450,6 +1465,107 @@ def get_x509_cert_from_gio_cert(cert: Gio.TlsCertificate) -> x509.Certificate:
     glib_bytes = GLib.ByteArray.free_to_bytes(cert.props.certificate)
     return x509.load_der_x509_certificate(
         glib_bytes.get_data(), default_backend())
+
+
+class TlsFingerprintHash(enum.Enum):
+    SHA256 = enum.auto()
+
+
+class TlsFingerprint:
+    fpr: bytes
+    hash: TlsFingerprintHash
+
+    def __init__(self, *, fpr: bytes, hash: TlsFingerprintHash):
+        self.fpr = fpr
+        self.hash = hash
+
+    def get_hex(self) -> str:
+        return self.fpr.hex(':', 1)
+
+    @staticmethod
+    def _parse_hex(fpr: str) -> bytes:
+        stripped = fpr.lower().replace(':', '')
+        if not set(stripped) <= set("0123456789abcdef"):
+            raise RuntimeError(f'Invalid fingerprint: {fpr}')
+        return bytes.fromhex(stripped)
+
+    @classmethod
+    def from_hex(cls, fpr: str, hash: TlsFingerprintHash) -> TlsFingerprint:
+        return cls(
+            fpr=TlsFingerprint._parse_hex(fpr),
+            hash=hash,
+        )
+
+
+class TlsCredentials:
+    key: rsa.RSAPrivateKey
+    cert: x509.Certificate
+
+    def __init__(self, key, cert):
+        self.key = key
+        self.cert = cert
+
+    def pem(self) -> str:
+        key = self.key.private_bytes(
+            encoding=serialization.Encoding.PEM,
+            format=serialization.PrivateFormat.PKCS8,
+            encryption_algorithm=serialization.NoEncryption(),
+        )
+        cert = self.cert.public_bytes(
+            encoding=serialization.Encoding.PEM,
+        )
+        return (key + cert).decode(encoding='ascii', errors='strict')
+
+    def fingerprint(self) -> TlsFingerprint:
+        return TlsFingerprint(
+            fpr=self.cert.fingerprint(hashes.SHA256()),
+            hash=TlsFingerprintHash.SHA256,
+        )
+
+    @classmethod
+    def generate(cls, key_size: int = 2048) -> TlsCredentials:
+        key = rsa.generate_private_key(
+            public_exponent=65537,
+            key_size=key_size,
+        )
+        issuer = subject = x509.Name([])
+        cert = (
+            x509.CertificateBuilder()
+            .subject_name(subject)
+            .issuer_name(issuer)
+            .public_key(key.public_key())
+            .serial_number(x509.random_serial_number())
+            .not_valid_before(datetime.now(timezone.utc))
+            .not_valid_after(datetime.now(timezone.utc) + timedelta(days=1))
+            .sign(key, hashes.SHA256())
+        )
+        return cls(key, cert)
+
+
+class TlsCertificate:
+    cert: x509.Certificate
+
+    def __init__(self, cert):
+        self.cert = cert
+
+    def pem(self) -> str:
+        cert = self.cert.public_bytes(
+            encoding=serialization.Encoding.PEM,
+        )
+        return cert.decode(encoding='ascii', errors='strict')
+
+    def fingerprint(self) -> TlsFingerprint:
+        return TlsFingerprint(
+            fpr=self.cert.fingerprint(hashes.SHA256()),
+            hash=TlsFingerprintHash.SHA256,
+        )
+
+    @classmethod
+    def from_pem(cls, pem: str) -> TlsCertificate:
+        pem_bytes = pem.encode(encoding='ascii', errors='strict')
+        return TlsCertificate(
+            cert=x509.load_pem_x509_certificate(pem_bytes),
+        )
 
 
 def get_custom_host(
