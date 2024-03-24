@@ -494,16 +494,24 @@ class JingleRTPContent(JingleContent):
         # due to bad controlling-mode
 
         params = {'controlling-mode': self.session.weinitiate, 'debug': False, 'ice-tcp': False}
-        if app.settings.get('use_stun_server'):
+
+        stun_server, stun_port = None, None
+        if (stuns := self.session.connection.get_module('Jingle')._stun_servers):
+            stun_server = stuns[0].host
+            stun_port = stuns[0].port
+        elif app.settings.get('use_stun_server'):
             stun_server = app.settings.get('stun_server')
-            if stun_server:
-                try:
-                    ip = socket.getaddrinfo(stun_server, 0, socket.AF_UNSPEC,
-                                            socket.SOCK_STREAM)[0][4][0]
-                except socket.gaierror as e:
-                    log.warning('Lookup of stun ip failed: %s', str(e))
-                else:
-                    params['stun-ip'] = ip
+
+        if stun_server:
+            try:
+                ip = socket.getaddrinfo(stun_server, 0, socket.AF_UNSPEC,
+                                        socket.SOCK_STREAM)[0][4][0]
+            except socket.gaierror as e:
+                log.warning('Lookup of stun ip failed: %s', str(e))
+            else:
+                params['stun-ip'] = ip
+                if stun_port:
+                    params['stun-port'] = stun_port
 
         self.p2pstream = self.p2psession.new_stream(
             participant,
