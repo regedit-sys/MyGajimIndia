@@ -13,12 +13,18 @@
 # along with Gajim. If not, see <http://www.gnu.org/licenses/>.
 
 # XEP-0030: Service Discovery
+# XEP-0215: External Service Discovery
 
 from __future__ import annotations
+
+import dataclasses
+from typing import ClassVar
+from typing import Literal
 
 import nbxmpp
 from nbxmpp.errors import is_error
 from nbxmpp.errors import StanzaError
+from nbxmpp.errors import MalformedStanzaError
 from nbxmpp.modules.muc.util import MucInfoResult
 from nbxmpp.namespaces import Namespace
 from nbxmpp.protocol import Iq
@@ -35,9 +41,32 @@ from gajim.common.events import AccountDiscoInfo
 from gajim.common.events import ServerDiscoInfo
 from gajim.common.events import ServerDiscoItemInfo
 from gajim.common.events import ServerDiscoReceived
+from gajim.common.events import ServerExternalServicesInfo
 from gajim.common.modules.base import BaseModule
 from gajim.common.modules.contacts import BareContact
 from gajim.common.modules.util import as_task
+from gajim.common.modules.util import as_iq_request_task
+
+
+@dataclasses.dataclass(kw_only=True)
+class ExternalService:
+    action: Literal['add', 'delete', 'modify'] | None
+    type: str
+    host: str
+    port: int | None
+    name: str | None
+    expires: str | None
+    username: str | None
+    password: str | None
+    transport: str | None
+    restricted: bool | None
+
+
+@dataclasses.dataclass(kw_only=True)
+class ExternalServicesResponse:
+    jid: str
+    stanza: nbxmpp.Node
+    services: list[ExternalService]
 
 
 class Discovery(BaseModule):
@@ -48,9 +77,16 @@ class Discovery(BaseModule):
         'disco_items',
     ]
 
+    # TODO: interrogate modules for the list of relevant services
+    _external_service_types: ClassVar[list[str]] = [
+        'stun',
+        'turn',
+    ]
 
     _account_info: DiscoInfo | None
     _server_info: DiscoInfo | None
+    _external_services: list[ExternalService] | None
+
     def __init__(self, con: types.Client) -> None:
         BaseModule.__init__(self, con)
 
@@ -67,6 +103,7 @@ class Discovery(BaseModule):
 
         self._account_info = None
         self._server_info = None
+        self._external_services = None
 
     @property
     def account_info(self) -> DiscoInfo | None:
@@ -176,8 +213,94 @@ class Discovery(BaseModule):
         self._con.get_module('Carbons').pass_disco(result)
         self._con.get_module('HTTPUpload').pass_disco(result)
         self._con.get_module('Register').pass_disco(result)
+        # this is our own pass_disco()
+        if Namespace.SERVICE_DISCOVERY in result.features:
+            self.discover_services()
 
         self._con.connect_machine(restart=True)
+
+    def discover_services(self) -> None:
+        """
+        This implements XEP-0215 External Service Discovery
+        """
+        own_jid = self._con.get_own_jid().bare
+
+        # We request specific service types because we want them
+        # to be pushed to us in background
+        # TODO: actually implement handling of pushed services
+        # TODO: interrogate modules for requested service types
+        self._request_xep0215_services(
+            jid=own_jid,
+            services=self._external_service_types,
+            callback=self._services_received,
+        )
+
+    def _services_received(self, task: Task):
+        try:
+            result: ExternalServicesResponse = task.finish()
+        except StanzaError as e:
+            self._log.error('Failed to request external services: %s', e)
+            return
+
+        self._log.info('External services received: %s (len=%d)',
+                       result.jid, len(result.services))
+        self._log.debug('External services: %s', result.services)
+
+        self._external_services = result.services
+
+        app.ged.raise_event(ServerExternalServicesInfo(
+            conn=self._con,
+            info=self._external_services,
+        ))
+
+    @as_iq_request_task
+    def _request_xep0215_services(self, jid, services: list[str] | None = None):
+        _task = yield
+
+        iq = Iq('get', to=jid)
+        if services is not None:
+            for s in services:
+                iq.addChild(
+                    name='services',
+                    namespace=Namespace.SERVICE_DISCOVERY,
+                    attrs={'type': s},
+                )
+        else:
+            iq.addChild(name='services', namespace=Namespace.SERVICE_DISCOVERY)
+        self._log.debug(f'_request_services(): sending: {iq}')
+        resp = yield iq
+        self._log.debug(f'_request_services(): response: {resp}')
+        if resp.isError():
+            raise StanzaError(resp)
+        yield self._parse_xep0215_response(resp)
+
+    @staticmethod
+    def _parse_xep0215_response(stanza: nbxmpp.Iq) -> ExternalServicesResponse:
+        try:
+            services = [
+                Discovery._parse_xep0215_service(node, typ=payload.getAttr('type'))
+                for payload in stanza.getTags(
+                    'services',
+                    namespace=Namespace.SERVICE_DISCOVERY,
+                )
+                for node in payload.getTags('service')
+            ]
+        except MalformedStanzaError:
+            raise
+        except Exception:
+            raise MalformedStanzaError('invalid response', stanza)
+
+        return ExternalServicesResponse(
+            jid=stanza.getFrom(),
+            stanza=stanza,
+            services=services,
+        )
+
+    @staticmethod
+    def _parse_xep0215_service(stanza: nbxmpp.Node, *, typ: str) -> ExternalService:
+        if stanza.getAttr('type') != typ:
+            raise MalformedStanzaError('invalid type', stanza)
+        return ExternalService(**stanza.attrs)
 
     def _parse_transports(self, info: DiscoInfo) -> None:
         for identity in info.identities:

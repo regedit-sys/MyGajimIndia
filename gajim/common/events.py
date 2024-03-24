@@ -46,6 +46,7 @@ if typing.TYPE_CHECKING:
     from gajim.common.client import Client
     from gajim.common.modules.httpupload import HTTPFileTransfer
     from nbxmpp.structs import DiscoInfo
+    from gajim.common.modules.discovery import ExternalService
 
 ChatListEventT = Union[
     'MessageReceived',
@@ -352,6 +353,13 @@ class ServerDiscoItemInfo(ApplicationEvent):
     name: str = field(init=False, default='server-disco-item-info')
     conn: 'Client'
     info: 'DiscoInfo'
+
+
+@dataclass(kw_only=True)
+class ServerExternalServicesInfo(ApplicationEvent):
+    name: str = field(init=False, default='server-external-services-info')
+    conn: 'Client'
+    info: list['ExternalService']
 
 
 @dataclass(kw_only=True)
