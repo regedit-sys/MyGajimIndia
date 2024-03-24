@@ -45,6 +45,9 @@ class Discovery(BaseModule):
         'disco_items',
     ]
 
+
+    _account_info: DiscoInfo | None
+    _server_info: DiscoInfo | None
     def __init__(self, con: types.Client) -> None:
         BaseModule.__init__(self, con)
 
@@ -59,8 +62,8 @@ class Discovery(BaseModule):
                           ns=Namespace.DISCO_ITEMS),
         ]
 
-        self._account_info: DiscoInfo | None = None
-        self._server_info: DiscoInfo | None = None
+        self._account_info = None
+        self._server_info = None
 
     @property
     def account_info(self) -> DiscoInfo | None:
@@ -84,6 +87,8 @@ class Discovery(BaseModule):
 
         self._log.info('Server items received')
         self._log.debug(result)
+
+        # this is our own pass_disco()
         for item in result.items:
             if item.node is not None:
                 # Only disco components
@@ -99,6 +104,8 @@ class Discovery(BaseModule):
             return
 
         self._log.info('Server item info received: %s', result.jid)
+
+        # this is our own pass_disco()
         self._parse_transports(result)
         try:
             self._con.get_module('MUC').pass_disco(result)
@@ -140,7 +147,7 @@ class Discovery(BaseModule):
 
     def _server_info_received(self, task: Task) -> None:
         try:
-            result = task.finish()
+            result: DiscoInfo = task.finish()
         except StanzaError as error:
             self._log.error('Server disco info failed')
             self._log.error(error)
