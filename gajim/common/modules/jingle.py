@@ -61,6 +61,16 @@ logger = logging.getLogger('gajim.c.m.jingle')
 
 
 class Jingle(BaseModule):
+
+    # dictionary: sessionid => JingleSession object
+    _sessions: dict[str, JingleSession]
+    # dictionary: (jid, iq stanza id) => JingleSession object,
+    # one time callbacks
+    __iq_responses: dict[tuple[str, str], JingleSession]
+    # Information about the files we have transferred,
+    # in case they need to be requested again.
+    _files: list[dict[str, Any]]
+
     def __init__(self, con: types.Client) -> None:
         BaseModule.__init__(self, con)
 
@@ -82,13 +92,9 @@ class Jingle(BaseModule):
                           callback=self._on_jingle_message),
         ]
 
-        # dictionary: sessionid => JingleSession object
-        self._sessions: dict[str, JingleSession] = {}
-
-        # dictionary: (jid, iq stanza id) => JingleSession object,
-        # one time callbacks
-        self.__iq_responses: dict[tuple[str, str], JingleSession] = {}
-        self.files: list[dict[str, Any]] = []
+        self._sessions = {}
+        self.__iq_responses = {}
+        self._files = []
 
     def delete_jingle_session(self, sid: str) -> None:
         '''
@@ -359,7 +365,7 @@ class Jingle(BaseModule):
     def set_file_info(self, file_: dict[str, Any]) -> None:
         # Saves information about the files we have transferred
         # in case they need to be requested again.
-        self.files.append(file_)
+        self._files.append(file_)
 
     def get_file_info(self,
                       peerjid: str,
@@ -368,12 +374,12 @@ class Jingle(BaseModule):
                       _account: str | None = None
                       ) -> dict[str, Any] | None:
         if hash_:
-            for file in self.files:  # DEBUG
+            for file in self._files:  # DEBUG
                 # if f['hash'] == '1294809248109223':
                 if file['hash'] == hash_ and file['peerjid'] == peerjid:
                     return file
         elif name:
-            for file in self.files:
+            for file in self._files:
                 if file['name'] == name and file['peerjid'] == peerjid:
                     return file
         return None
