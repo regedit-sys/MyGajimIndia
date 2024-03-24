@@ -31,6 +31,7 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import TYPE_CHECKING
 
 import logging
 
@@ -42,8 +43,10 @@ from nbxmpp.structs import MessageProperties
 from nbxmpp.structs import StanzaHandler
 
 from gajim.common import app
+from gajim.common import ged
 from gajim.common import helpers
 from gajim.common import types
+from gajim.common.events import ServerExternalServicesInfo
 from gajim.common.file_props import FileProp
 from gajim.common.jingle_ft import JingleFileTransfer
 from gajim.common.jingle_rtp import JingleAudio
@@ -56,6 +59,9 @@ from gajim.common.jingle_session import JingleStates
 from gajim.common.jingle_transport import JingleTransportIBB
 from gajim.common.jingle_transport import JingleTransportSocks5
 from gajim.common.modules.base import BaseModule
+
+if TYPE_CHECKING:
+    from gajim.common.modules.discovery import ExternalService
 
 logger = logging.getLogger('gajim.c.m.jingle')
 
@@ -70,6 +76,8 @@ class Jingle(BaseModule):
     # Information about the files we have transferred,
     # in case they need to be requested again.
     _files: list[dict[str, Any]]
+    # STUN servers discovered by means of XEP-0215
+    _stun_servers: list['ExternalService']
 
     def __init__(self, con: types.Client) -> None:
         BaseModule.__init__(self, con)
@@ -95,6 +103,26 @@ class Jingle(BaseModule):
         self._sessions = {}
         self.__iq_responses = {}
         self._files = []
+        self._stun_servers = []
+
+        self.register_events([
+            ('server-external-services-info', ged.GUI2, self._on_external_services)
+        ])
+
+    def _on_external_services(self, event: ServerExternalServicesInfo):
+        self._log.info('External services received')
+        stun_servers = [
+            svc
+            for svc in event.info
+            if svc.type == 'stun'
+        ]
+
+        for svc in stun_servers:
+            self._log.info('STUN server discovered: %s', svc)
+        if not stun_servers:
+            self._log.warning('No STUN servers discovered')
+
+        self._stun_servers = stun_servers
 
     def delete_jingle_session(self, sid: str) -> None:
         '''
