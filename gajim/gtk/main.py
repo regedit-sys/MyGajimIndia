@@ -1372,7 +1372,7 @@ class MainWindow(Gtk.ApplicationWindow, EventHelper):
         win = get_app_window('CallWindow')
         if win is not None:
             win.destroy()
-        CallWindow(event.account, event.resource_jid)
+        CallWindow(event.account, event.session)
 
     def _on_jingle_request(self, event: events.JingleRequestReceived) -> None:
         if not self.chat_exists(event.account, event.jid):

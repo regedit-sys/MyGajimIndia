@@ -654,6 +654,8 @@ def get_optional_features(account: str) -> list[str]:
         features.append(Namespace.JINGLE_RTP_AUDIO)
         features.append(Namespace.JINGLE_RTP_VIDEO)
         features.append(Namespace.JINGLE_ICE_UDP)
+        features.append("urn:xmpp:jingle:apps:dtls:0")
+        features.append("urn:xmpp:jingle-message:0 ")
 
     # Give plugins the possibility to add their features
     app.plugin_manager.extension_point('update_caps', account, features)

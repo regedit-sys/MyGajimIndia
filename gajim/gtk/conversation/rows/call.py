@@ -14,7 +14,7 @@ from gajim.common import app
 from gajim.common import types
 from gajim.common.const import AvatarSize
 from gajim.common.const import KindConstant
-from gajim.common.events import JingleRequestReceived
+from gajim.common.events import IncomingCall
 from gajim.common.i18n import _
 from gajim.common.jingle_session import JingleSession
 from gajim.common.modules.contacts import BareContact
@@ -30,7 +30,7 @@ class CallRow(BaseRow):
     def __init__(self,
                  account: str,
                  contact: types.BareContact,
-                 event: JingleRequestReceived | None = None,
+                 event: IncomingCall | None = None,
                  db_message: ConversationRow | None = None
                  ) -> None:
         BaseRow.__init__(self, account)
@@ -84,27 +84,16 @@ class CallRow(BaseRow):
     def _on_accept(self, button: Gtk.Button) -> None:
         button.set_sensitive(False)
         self._decline_button.set_sensitive(False)
-        if self._event is not None:
-            session = self._client.get_module('Jingle').get_jingle_session(
-                self._event.fjid, self._event.sid)
-            if session is not None:
-                app.call_manager.accept_call(session)
-        else:
-            assert self._session is not None
-            app.call_manager.accept_call(self._session)
+        (self._session or self._event.session).accept()
+        return
 
     def _on_decline(self, button: Gtk.Button) -> None:
         button.set_sensitive(False)
         self._accept_button.set_sensitive(False)
-        if self._event is not None:
-            session = self._client.get_module('Jingle').get_jingle_session(
-                self._event.fjid, self._event.sid)
-            if session is not None:
-                app.call_manager.decline_call(session)
-        else:
-            assert self._session is not None
-            app.call_manager.decline_call(self._session)
+        (self._session or self._event.session).terminate()
         self._session = None
+        return
+
 
     def _add_history_call_widget(self) -> None:
         contact = self._client.get_module('Contacts').get_contact(
@@ -174,15 +163,7 @@ class CallRow(BaseRow):
         avatar_image = Gtk.Image.new_from_surface(avatar)
         self._call_box.add(avatar_image)
 
-        content_types: list[str] = []
-        if self._event is not None:
-            for item in self._event.contents:
-                content_types.append(item.media)
-        if self._session is not None:
-            if self._session.get_content('audio') is not None:
-                content_types.append('audio')
-            if self._session.get_content('video') is not None:
-                content_types.append('video')
+        content_types = (self._session or self._event.session).content_types
 
         text = _('%s is calling') % self._contact.name
         if 'video' in content_types:

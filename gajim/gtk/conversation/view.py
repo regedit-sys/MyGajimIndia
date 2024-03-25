@@ -478,7 +478,7 @@ class ConversationView(Gtk.ScrolledWindow):
         self._insert_message(EncryptionInfoRow(event))
 
     def add_call_message(self,
-                         event: events.JingleRequestReceived | None = None,
+                         event: events.IncomingCall | None = None,
                          db_message: ConversationRow | None = None
                          ) -> None:
         assert isinstance(self._contact, BareContact)

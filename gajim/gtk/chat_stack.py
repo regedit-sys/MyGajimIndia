@@ -510,13 +510,6 @@ class ChatStack(Gtk.Stack, EventHelper):
         account = contact.account
         online = app.account_is_connected(account)
 
-        app.window.get_action('start-voice-call').set_enabled(
-            online and contact.supports_audio and
-            sys.platform != 'win32')
-        app.window.get_action('start-video-call').set_enabled(
-            online and contact.supports_video and
-            sys.platform != 'win32')
-
         app.window.get_action('quote').set_enabled(online)
         app.window.get_action('mention').set_enabled(online)
 

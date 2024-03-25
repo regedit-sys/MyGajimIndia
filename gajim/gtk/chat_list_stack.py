@@ -77,6 +77,7 @@ class ChatListStack(Gtk.Stack, EventHelper):
             ('message-sent', ged.GUI2, self._on_event),
             ('file-request-received', ged.GUI2, self._on_event),
             ('jingle-request-received', ged.GUI2, self._on_event),
+            ('incoming-call', ged.GUI2, self._on_event),
         ])
 
     def _add_actions(self) -> None:

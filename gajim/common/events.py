@@ -481,7 +481,7 @@ class ReceiptReceived(ApplicationEvent):
 class CallStarted(ApplicationEvent):
     name: str = field(init=False, default='call-started')
     account: str
-    resource_jid: JID
+    session: 'JingleAVSession'
 
 
 @dataclass
@@ -489,16 +489,21 @@ class CallStopped(ApplicationEvent):
     name: str = field(init=False, default='call-stopped')
     account: str
     jid: JID
-
+    by: Any=None
 
 @dataclass
 class CallUpdated(ApplicationEvent):
     name: str = field(init=False, default='call-updated')
-    jingle_type: str
-    audio_state: JingleState
-    video_state: JingleState
-    audio_sid: str | None
-    video_sid: str | None
+    account: str
+    session: 'JingleAVSession'
+    content: 'Content'
+
+@dataclass
+class CallInfo(ApplicationEvent):
+    name: str = field(init=False, default='call-info')
+    account: str
+    session: 'JingleAVSession'
+    status: str
 
 
 @dataclass
@@ -526,6 +531,26 @@ class JingleDisconnectedReceived(JingleEvent):
     reason: str
 
 
+@dataclass
+class IncomingCall(ApplicationEvent):
+    name: str = field(init=False, default='incoming-call')
+    account: str
+    session: 'JingleAVSession'
+    @property
+    def jid(self):
+        # some parts of gajim code expect it to be the bare jid
+        return self.session.peer_jid.bare
+
+@dataclass
+class IncomingCallAccepted(ApplicationEvent):
+    name: str = field(init=False, default='incoming-call-accepted')
+    account: str
+    session: 'JingleAVSession'
+
+    @property
+    def jid(self):
+        # some parts of gajim code expect it to be the bare jid
+        return self.session.peer_jid.bare
 @dataclass
 class JingleRequestReceived(JingleEvent):
     name: str = field(init=False, default='jingle-request-received')
