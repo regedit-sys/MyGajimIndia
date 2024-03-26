@@ -229,7 +229,8 @@ class JingleAVSession:
     async def _direct_outgoing(self):
         """
         Sends session-initiate and takes it from there.
-        Can be called after negotiation or before.
+        Can be called after JMI negotiation or on its own. The session can
+        already be accepted or not.
         """
         try:
             self.stream.send_iq(
@@ -309,7 +310,8 @@ class JingleAVSession:
 
     async def _direct_incoming(self, stanza):
         """
-        Call when we have already got sesion-initiate, be that after jmi or traight away
+        Call when we have already got sesion-initiate, be that after jmi or
+        straight away
         """
         self.stream.ack(stanza)
         async with adhoc_async.MyNursery() as n:
@@ -337,8 +339,9 @@ class JingleAVSession:
                 self.peer_jid = stanza["from"]
                 n.start_soon(self._process_stanzas())
                 if not self._accept_f.is_set:
-                    # We're not yet accepted = there was no jmi, the user hasn't been notified
-                    # of the incoming call. Tell him now and wait to be accepted
+                    # We're not yet accepted = there was no jmi, the user hasn't
+                    # been notified of the incoming call. Tell him now and
+                    # wait to be accepted
                     self.stream.raise_event(IncomingCall)
                     await self._accept_f
                     self.stream.raise_event(CallStarted)
@@ -386,9 +389,8 @@ class JingleAVSession:
 
                 self.stream.raise_event(IncomingCall)
                 try:
-                    # Three things can happen:
                     # before the user accepts we can get <accept/>, which means
-                    # our other device answered the phone, so we stop ringing
+                    # our other device answered the phone, so this session ends.
                     # otherwise, wait for the user to call self.accept()
                     while 1:
                         async with adhoc_async.MyNursery() as n:
