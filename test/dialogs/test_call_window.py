@@ -44,7 +44,7 @@ def add_mock_window_handler(name, session, res_cb):
 def create_mock_window(name, session):
     # tie in event window callbacks with the mock session.stream
     with unittest.mock.patch(
-            "gajim.gtk.call_window.EventHelper.register_events"
+        "gajim.gtk.call_window.EventHelper.register_events"
     ) as register_events:
         register_events.side_effect = lambda list_: [
             session.stream.handlers[name].append(func)
@@ -61,56 +61,76 @@ def create_mock_window(name, session):
     "gajim.common.jingle_bells.content_holder.app.settings.get",
     side_effect=mock_app_settings_get,
 )
-class WindowTest(AdhocAsyncTestCase):
+class SingleWindowTest(AdhocAsyncTestCase):
     def setUp(self):
-        self._client_patcher = unittest.mock.patch('gajim.gtk.call_window.app.get_client', )
+        self._client_patcher = unittest.mock.patch(
+            "gajim.gtk.call_window.app.get_client",
+        )
         self.mock = self._client_patcher.start()
-        self.mock().get_module().get_contact().get_avatar.side_effect = lambda *args, ** kwargs:\
-            create_pfp_cairo_surface(str(self.mock().get_module().get_contact.call_args[0][0]))
+        self.mock().get_module().get_contact().get_avatar.side_effect = (
+            lambda *args, **kwargs: create_pfp_cairo_surface(
+                str(self.mock().get_module().get_contact.call_args[0][0])
+            )
+        )
 
     async def test_end_call_click_calls_terminate(self, _):
+        """Clicking the end cal button terminates the call"""
         session = MagicMock()
         window = create_mock_window("juliet", session)
         window._ui._builder.get_object("end_call_button").emit("clicked")
         session.terminate.assert_called()
 
-    async def test_video(self, *args):
-        romeo_session, juliet_session = create_test_session_pair()
-        romeo_session_w_f = adhoc_async.MyFuture()
-        juliet_session_w_f = adhoc_async.MyFuture()
-        add_mock_window_handler(
-            "romeo", romeo_session, romeo_session_w_f.set_result
+@unittest.mock.patch(
+    "gajim.common.jingle_bells.content_holder.app.settings.get",
+    side_effect=mock_app_settings_get,
+)
+class WindowTest(AdhocAsyncTestCase):
+    def setUp(self):
+        self._client_patcher = unittest.mock.patch(
+            "gajim.gtk.call_window.app.get_client",
         )
-        add_mock_window_handler(
-            "juliet", juliet_session, juliet_session_w_f.set_result
+        self.mock = self._client_patcher.start()
+        self.mock().get_module().get_contact().get_avatar.side_effect = (
+            lambda *args, **kwargs: create_pfp_cairo_surface(
+                str(self.mock().get_module().get_contact.call_args[0][0])
+            )
         )
 
-        juliet_session.start_incoming()
-        romeo_session.start_outgoing("user@host.im", ("audio", "video"))
-        juliet_session.accept()
-        romeo_window = await romeo_session_w_f
-        juliet_window = await juliet_session_w_f
+        self.romeo_session, self.juliet_session = create_test_session_pair()
+        self.romeo_win_f = adhoc_async.MyFuture()
+        self.juliet_win_f = adhoc_async.MyFuture()
+        add_mock_window_handler(
+            "romeo", self.romeo_session, self.romeo_win_f.set_result
+        )
+        add_mock_window_handler(
+            "juliet", self.juliet_session, self.juliet_win_f.set_result
+        )
+
+        self.juliet_session.start_incoming()
+
+    async def tearDown(self):
+        self.romeo_session.terminate()
+        await nap(500)
+
+    async def test_video(self, *args):
+        """Setting up two windows and sending video between them"""
+        self.romeo_session.start_outgoing("user@host.im", ("audio", "video"))
+        self.juliet_session.accept()
+        romeo_window = await self.romeo_win_f
+        juliet_window = await self.juliet_win_f
         romeo_window.set_title("Romeo's Window")
         juliet_window.set_title("Juliet's Window")
         await nap(5000)
-        romeo_session.terminate()
-        await nap(500)
-        # give time for session termination to go through and for windows to
-        # close properly. 
-        
-    async def test_audio(self, _):
-        romeo_session, juliet_session = create_test_session_pair()
-        juliet_session.start_incoming()
 
-        romeo_session.start_outgoing("user@host.im")
+    async def test_audio(self, *args):
+        """Setting up two windows and sending audio between them"""
+        self.romeo_session.start_outgoing("user@host.im")
         await nap(100)
-        juliet_session.accept()
-        romeo_window = create_mock_window("romeo", romeo_session)
+        self.juliet_session.accept()
+        romeo_window = await self.romeo_win_f
         await nap(100)
-        juliet_window = create_mock_window("juliet", juliet_session)
+        juliet_window = await self.juliet_win_f
         await nap(2000)  # sound
-        juliet_session.terminate()
-        await nap(100)
 
 
 @unittest.mock.patch(
@@ -119,33 +139,54 @@ class WindowTest(AdhocAsyncTestCase):
 )
 class VideoWindowTest(AdhocAsyncTestCase):
     def setUp(self):
-        self._client_patcher = unittest.mock.patch('gajim.gtk.call_window.app.get_client', )
+        self._client_patcher = unittest.mock.patch(
+            "gajim.gtk.call_window.app.get_client"
+        )
         self.mock = self._client_patcher.start()
-        self.mock().get_module().get_contact().get_avatar.side_effect = lambda *args, **kwargs: \
-            create_pfp_cairo_surface(str(self.mock().get_module().get_contact.call_args[0][0]))
+        self.mock().get_module().get_contact().get_avatar.side_effect = (
+            lambda *args, **kwargs: create_pfp_cairo_surface(
+                str(self.mock().get_module().get_contact.call_args[0][0])
+            )
+        )
         self.incoming_pipe = Gst.parse_launch(
             f'videotestsrc ! textoverlay text="incoming video" font-desc=100 ! videoconvert '
-            '! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0')
+            '! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0'
+        )
         self.self_pipe = Gst.parse_launch(
             f'videotestsrc pattern=snow ! textoverlay text="self video" font-desc=100 ! videoconvert '
-            '! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0')
+            '! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0'
+        )
 
-        self.incoming_widget = self.incoming_pipe.get_by_name('glsinkbin0').get_property('sink').get_property('widget')
-        self.self_widget = self.self_pipe.get_by_name('glsinkbin0').get_property('sink').get_property('widget')
+        self.incoming_widget = (
+            self.incoming_pipe.get_by_name("glsinkbin0")
+            .get_property("sink")
+            .get_property("widget")
+        )
+        self.self_widget = (
+            self.self_pipe.get_by_name("glsinkbin0")
+            .get_property("sink")
+            .get_property("widget")
+        )
 
     async def test(self, _):
-        win = gajim.gtk.call_window.CallWindow(account := MagicMock(), mock_session := MagicMock())
-        mock_session.get_self_widget.return_value = self.self_widget  # Gtk.Label(label='self video')
-        mock_session.start_self_video.side_effect=lambda *args: self.self_pipe.set_state(Gst.State.PLAYING)
+        """Displaying video inside CallWindow"""
+        win = gajim.gtk.call_window.CallWindow(
+            account := MagicMock(), mock_session := MagicMock()
+        )
+        mock_session.get_self_widget.return_value = self.self_widget
+        mock_session.start_self_video.side_effect = (
+            lambda *args: self.self_pipe.set_state(Gst.State.PLAYING)
+        )
         call_updated_event = MagicMock()
-        call_updated_event.content.media = 'video'
-        call_updated_event.content.incoming.get_widget.return_value = self.incoming_widget  # Gtk.Label(label='incoming video')
+        call_updated_event.content.media = "video"
+        call_updated_event.content.incoming.get_widget.return_value = (
+            self.incoming_widget
+        )
         await nap(500)
         win._on_call_updated(call_updated_event)
         self.incoming_pipe.set_state(Gst.State.PLAYING)
         await nap(1000)
         win.destroy()
-        
 
     def tearDown(self):
         self.incoming_pipe.set_state(Gst.State.NULL)
