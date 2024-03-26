@@ -219,17 +219,17 @@ class OutgoingContentPiece:
         else:
             raise ValueError("No supported codec")
 
-        dec = codec_util.get_encode_bin_description(
+        encode_bin_decription = codec_util.get_encode_bin_description(
             media, codec, self.track.track_description
         )
         self.pipe.set_state(Gst.State.NULL)
-        decoder = Gst.parse_bin_from_description(
-            f"name=decoder_bin queue ! {dec} ! appsink name=myappsink emit-signals=True",
+        encoder_bin = Gst.parse_bin_from_description(
+            f"name=decoder_bin queue ! {encode_bin_decription} ! appsink name=myappsink emit-signals=True",
             1,
         )
-        self.pipe.add(decoder)
+        self.pipe.add(encoder_bin)
 
-        self.pipe.get_by_name("t").link(decoder)
+        self.pipe.get_by_name("t").link(encoder_bin)
         self.appsink = self.pipe.get_by_name("myappsink")
         self.appsink.connect("new-sample", self.on_new_sample)
         self.pipe.set_state(Gst.State.PLAYING)
