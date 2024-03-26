@@ -146,6 +146,10 @@ class OutgoingContentPiece:
         "video": ["VP8"],
     }
 
+    @classmethod
+    def for_media(cls, media):
+        return {'audio': AudioOutgoingContentPiece, 'video': VideoOutgoingContentPiece}[media]
+
     def __init__(self, media="audio", in_source_name=None):
         self.in_source_bin_desc = (
             in_source_name
@@ -160,42 +164,11 @@ class OutgoingContentPiece:
 
         self.pipe = Gst.parse_launch(pipe_desc)
         self._players = 0
-        self._self_sink = None
+
         # Awaited inside play() to cancel myself from on_new_sample
         self._forever = adhoc_async.MyFuture()
-        self.track=None
-        self._self_widget=None
-
-    def get_self_widget(self):
-        """Get the widget to display the user's own video"""
-        if not self._self_sink:
-            self._self_sink = Gst.parse_bin_from_description(
-                'name=gtkbin queue ! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0',
-                1,
-            )
-            self._self_widget = self._self_sink.get_by_name("glsinkbin0").get_property("sink").get_property("widget")
-        return self._self_widget
-
-    async def play_self_video(self):
-        """Display the user's own video"""
-        if not self._self_sink:
-            self.get_self_widget()
-        try:
-            self.pipe.set_state(Gst.State.NULL)
-            self.pipe.add(self._self_sink)
-            self.pipe.get_by_name("t").link(self._self_sink)
-            self._players += 1
-            self.pipe.set_state(Gst.State.PLAYING)
-            await adhoc_async.MyFuture()
-            self.pipe.get_by_name("t").unlink(self._self_sink)
-        except adhoc_async.CancelledError:
-            self.pipe.get_by_name("t").unlink(self._self_sink)
-            self._self_sink.set_state(Gst.State.NULL)
-            self.pipe.remove(self._self_sink)
-            self._players -= 1
-            if self._players == 0:
-                self.pipe.set_state(Gst.State.NULL)
-            raise
+        self.track = None
+        self.appsink = None
 
     def on_new_sample(self, sink):
         sample = sink.emit("pull-sample")
@@ -239,6 +212,48 @@ class OutgoingContentPiece:
 
         except adhoc_async.CancelledError:
             self.pipe.set_state(Gst.State.NULL)
+            raise
+
+
+class AudioOutgoingContentPiece(OutgoingContentPiece):
+    pass
+
+
+class VideoOutgoingContentPiece(OutgoingContentPiece):
+    def __init__(self, in_source_name=None):
+        super().__init__('video', in_source_name)
+        self._self_sink = None
+        self._self_widget = None
+
+    def get_self_widget(self):
+        """Get the widget to display the user's own video"""
+        if not self._self_sink:
+            self._self_sink = Gst.parse_bin_from_description(
+                'name=gtkbin queue ! glsinkbin sync=false sink="gtkglsink name=gtkglsink0" name=glsinkbin0',
+                1,
+            )
+            self._self_widget = self._self_sink.get_by_name("glsinkbin0").get_property("sink").get_property("widget")
+        return self._self_widget
+
+    async def play_self_video(self):
+        """Display the user's own video"""
+        if not self._self_sink:
+            self.get_self_widget()
+        try:
+            self.pipe.set_state(Gst.State.NULL)
+            self.pipe.add(self._self_sink)
+            self.pipe.get_by_name("t").link(self._self_sink)
+            self._players += 1
+            self.pipe.set_state(Gst.State.PLAYING)
+            await adhoc_async.MyFuture()
+            self.pipe.get_by_name("t").unlink(self._self_sink)
+        except adhoc_async.CancelledError:
+            self.pipe.get_by_name("t").unlink(self._self_sink)
+            self._self_sink.set_state(Gst.State.NULL)
+            self.pipe.remove(self._self_sink)
+            self._players -= 1
+            if self._players == 0:
+                self.pipe.set_state(Gst.State.NULL)
             raise
 
 
@@ -402,7 +417,7 @@ class Content:
 
         # remote candidates can only be passed to self.pc after this
         self._remote_description_set_f = adhoc_async.MyFuture()
-        self.outgoing = OutgoingContentPiece(self.media)
+        self.outgoing = OutgoingContentPiece.for_media(self.media)()
         self.incoming = IncomingContentPiece(self.media)
 
         self.incoming_f = adhoc_async.MyFuture()

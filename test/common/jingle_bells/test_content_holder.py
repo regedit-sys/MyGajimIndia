@@ -53,7 +53,7 @@ class IncomingContentPieceTest(AdhocAsyncTestCase):
         pc1, pc2, tr1, tr2 = await async_new_local_rtc_pc_test_pair(
             sample_video_track_desc
         )
-        outgoing_piece = OutgoingContentPiece("video")
+        outgoing_piece = OutgoingContentPiece.for_media("video")()
         incoming_piece = IncomingContentPiece("video")
         async with adhoc_async.TimeoutContextManager(1500):
             async with adhoc_async.MyNursery() as n:
@@ -73,7 +73,7 @@ class OutgoingContentPieceTest(AdhocAsyncTestCase):
 
     async def test_self_video_only(self, *args):
         """Display our own video only"""
-        piece = OutgoingContentPiece("video")
+        piece = OutgoingContentPiece.for_media("video")()
         w = MyWindowSingle(piece.get_self_widget())
         async with adhoc_async.TimeoutContextManager(1000):
             await piece.play_self_video()
@@ -82,7 +82,7 @@ class OutgoingContentPieceTest(AdhocAsyncTestCase):
     async def test_send_video_self_video_enabled(self, *args):
         """Check video is being sent to peer, when self_video is enabled"""
         track = self.mock_track("video")
-        piece = OutgoingContentPiece("video")
+        piece = OutgoingContentPiece.for_media("video")()
         async with adhoc_async.TimeoutContextManager(1000):
             await piece.play(track)
         track.send_message.assert_called()
@@ -100,7 +100,7 @@ class OutgoingContentPieceTest(AdhocAsyncTestCase):
     async def test_self_and_send_at_once(self, *args):
         """Display our own video and send video to peer"""
         track = self.mock_track("video")
-        piece = OutgoingContentPiece("video")
+        piece = OutgoingContentPiece.for_media("video")()
         w = MyWindowSingle(piece.get_self_widget())
         async with adhoc_async.TimeoutContextManager(1500):
             async with adhoc_async.MyNursery() as n:
@@ -113,7 +113,7 @@ class OutgoingContentPieceTest(AdhocAsyncTestCase):
     async def test_self_and_send_delay(self, *args):
         """Display our own video, then a bit later start sending it to peer"""
         track = self.mock_track("video")
-        piece = OutgoingContentPiece("video")
+        piece = OutgoingContentPiece.for_media("video")()
         w = MyWindowSingle(piece.get_self_widget())
         async with adhoc_async.TimeoutContextManager(3000):
             async with adhoc_async.MyNursery() as n:
