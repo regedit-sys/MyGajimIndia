@@ -52,11 +52,6 @@ def create_mock_window(name, session):
         ]
         win = gajim.gtk.call_window.CallWindow(MagicMock(), session)
 
-        for call in register_events.call_args[0]:
-            args = call[0]
-            ev_name, priority, func = args
-            session.stream.handlers[ev_name].append(func)
-
     win.move({"romeo": -700, "juliet": 700}[name], 0)
     win.show()
     return win
@@ -99,6 +94,9 @@ class WindowTest(AdhocAsyncTestCase):
         juliet_window.set_title("Juliet's Window")
         await nap(5000)
         romeo_session.terminate()
+        await nap(500)
+        # give time for session termination to go through and for windows to
+        # close properly. 
         
     async def test_audio(self, _):
         romeo_session, juliet_session = create_test_session_pair()
