@@ -133,8 +133,10 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
             w = event.content.incoming.get_widget()
             self._ui.incoming_viewport.add(w)
             w.show()
-
             self._ui.outgoing_viewport.show()
+        else:
+            assert event.content.media == 'audio'
+            self._ui.audio_buttons_box.set_sensitive(True)
 
     def _on_call_info(self, event):
         self._ui.jingle_connection_state.set_text(event.status)
