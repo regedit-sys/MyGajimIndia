@@ -127,7 +127,7 @@ def filter_codecs(jingle_node):
         for node in desc_node.kids:
             if node.name=='payload-type':
                 codec_name=node['name'].lower()
-                if codec_name in codecs:
+                if codec_name in codecs or codec_name=='telephone-event':
                     new_children.append(node)
         desc_node.kids=new_children
     return jingle_node

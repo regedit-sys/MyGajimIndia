@@ -180,6 +180,11 @@ class OutgoingContentPiece:
             self._forever.cancel()
         return Gst.FlowReturn.OK
 
+    @staticmethod
+    def _get_full_encode_bin_description(encode_bin_description):
+        """Subclass can add an extra element"""
+        return f"name=decoder_bin queue ! {encode_bin_description} ! appsink name=myappsink emit-signals=True"
+
     async def play(self, track):
         self.track = track
         media = self.media
@@ -192,12 +197,12 @@ class OutgoingContentPiece:
         else:
             raise ValueError("No supported codec")
 
-        encode_bin_decription = codec_util.get_encode_bin_description(
+        encode_bin_description = codec_util.get_encode_bin_description(
             media, codec, self.track.track_description
         )
         self.pipe.set_state(Gst.State.NULL)
         encoder_bin = Gst.parse_bin_from_description(
-            f"name=decoder_bin queue ! {encode_bin_decription} ! appsink name=myappsink emit-signals=True",
+            self._get_full_encode_bin_description(encode_bin_description),
             1,
         )
         self.pipe.add(encoder_bin)
@@ -214,9 +219,34 @@ class OutgoingContentPiece:
             self.pipe.set_state(Gst.State.NULL)
             raise
 
-
 class AudioOutgoingContentPiece(OutgoingContentPiece):
-    pass
+    def __init__(self, in_source_name=None):
+        super().__init__('audio', in_source_name)
+
+    def _get_full_encode_bin_description(self, encode_bin_description):
+        return f"name=decoder_bin queue ! {encode_bin_description} ! rtpdtmfmux name=mux ! appsink name=myappsink emit-signals=True rtpdtmfsrc name=dtmf ! mux."
+
+    def dtmf_press(self, number):
+        self.pipe.send_event(self._new_dtmf_event(number, True))
+
+    def dtmf_release(self):
+        self.pipe.send_event(self._new_dtmf_event(1, False))
+
+    @classmethod
+    def _new_dtmf_event(cls, key, start):
+        st = Gst.Structure.new_empty("dtmf-event")
+        st.set_value("type", 1)
+        st.set_value("number", cls._get_dtmf_event_number(key))
+        st.set_value("volume", 100)
+        st.set_value("start", start)
+        return Gst.Event.new_custom(Gst.EventType.CUSTOM_UPSTREAM, st)
+
+    @staticmethod
+    def _get_dtmf_event_number(key):
+        try:
+            return int(key)
+        except ValueError:
+            return {"*": 10, "#": 11, "A": 12, "B": 13, "C": 14, "D": 15}
 
 
 class VideoOutgoingContentPiece(OutgoingContentPiece):
@@ -437,12 +467,13 @@ class Content:
         if self.media == "audio":
             track_description = "\n".join(
                 [
-                    "audio 9 UDP/TLS/RTP/SAVPF 9",
+                    "audio 9 UDP/TLS/RTP/SAVPF 9 96",
                     # "a=rtpmap:0 PCMU/8000",
                     "a=rtpmap:9 G722/8000",
                     # "a=rtpmap:0 PCMU/8000",
                     f"a=mid:{self.mid}",
                     "a=sendrecv",
+                    "a=rtpmap:96 telephone-event/8000",
                     "a=rtcp-mux",
                 ]
             )

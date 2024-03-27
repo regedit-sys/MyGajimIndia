@@ -97,15 +97,13 @@ class CallWindow(Gtk.ApplicationWindow, EventHelper):
                              ) -> None:
         button_id = Gtk.Buildable.get_name(button)
         key = button_id.split('_')[1]
-        app.call_manager.start_dtmf(
-            self._account, self._resource_contact.jid, key)
+        self._session.content_holder.find_content_by_media_type('audio').outgoing.dtmf_press(key)
 
     def _on_num_button_release(self,
                                _button: Gtk.Button,
                                _event: Gdk.EventButton
                                ) -> None:
-        app.call_manager.stop_dtmf(
-            self._account, self._resource_contact.jid)
+        self._session.content_holder.find_content_by_media_type('audio').outgoing.dtmf_release()
 
     def _on_mic_volume_changed(self,
                                _button: Gtk.VolumeButton,
