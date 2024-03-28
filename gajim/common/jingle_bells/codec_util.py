@@ -8,30 +8,6 @@ def get_encode_bin_description(media, codec, sdp):
     codec_id, freq, channels = re.search(
         f"a=rtpmap:(\d+) {codec}/(\d+)/?(\d+)?", sdp, re.IGNORECASE
     ).groups()
-
-    encode_args = {
-        # H264
-        "msdkh264enc": " rate-control=vbr",
-        "vaapih264enc": " rate-control=vbr",
-        "x264enc": " byte-stream=1 speed-preset=ultrafast tune=zerolatency bframes=0 cabac=false dct8x8=false",
-        # VP8
-        "vaapivp8enc": " rate-control=vbr target-percentage=90",
-        "msdkvp8enc": " rate-control=vbr target-percentage=90",
-        "vp8enc": " deadline=1 error-resilient=3 lag-in-frames=0 resize-allowed=true threads=8 dropframe-threshold=30 end-usage=vbr cpu-used=4",
-        # VP9
-        "msdkvp9enc": " rate-control=vbr target-percentage=90",
-        "vaapivp9enc": " rate-control=vbr target-percentage=90",
-        "vp9enc": " deadline=1 error-resilient=3 lag-in-frames=0 resize-allowed=true threads=8 dropframe-threshold=30 end-usage=vbr cpu-used=4",
-    }.get(f"{codec}enc", "")
-    if codec == "opus":
-        encode_args += " audio-type=voice"
-        if codec == "opus" and "useinbandfec=1" in re.search(
-                f"a=fmtp:{codec_id} (.*)", sdp
-        ).group(1):
-            encode_args += " inband-fec=true"
-    codec_id, freq, channels = re.search(
-        f"a=rtpmap:(\d+) {codec}/(\d+)/?(\d+)?", sdp, re.IGNORECASE
-    ).groups()
     encode = codecs[codec][0]
     encode_prefix = ""
     encode_args = {
@@ -50,9 +26,7 @@ def get_encode_bin_description(media, codec, sdp):
     }.get(f"{codec}enc", "")
     if codec == "opus":
         encode_args += " audio-type=voice"
-        if codec == "opus" and "useinbandfec=1" in re.search(
-                f"a=fmtp:{codec_id} (.*)", sdp
-        ).group(1):
+        if re.search(f'a=fmtp:{codec_id}.+useinbandfec=1', sdp):
             encode_args += " inband-fec=true"
 
     encode_suffix = {
@@ -85,9 +59,7 @@ def get_decode_bin_description(media, codec, sdp):
         f"a=rtpmap:(\d+) {codec}/(\d+)/?(\d+)?", sdp, re.IGNORECASE
     ).groups()
     decode_args = ""
-    if codec == "opus" and "useinbandfec=1" in re.search(
-            f"a=fmtp:{codec_id} (.*)", sdp
-    ).group(1):
+    if re.search(f'a=fmtp:{codec_id}.+useinbandfec=1', sdp):
         decode_args = " use-inband-fec=true"
         # here we skip what dino does for vaapivp9dec, we dont use that, not sure what that does lol
     elif codec in ("vp8", "vp9"):

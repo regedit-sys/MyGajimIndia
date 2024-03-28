@@ -142,7 +142,7 @@ class OutgoingContentPiece:
     """
 
     preferred_codecs = {
-        "audio": ["opus", "PCMU", "PCMA", "G722"],
+        "audio": ["PCMU", "PCMA", "opus", "G722"],
         "video": ["VP8"],
     }
 
@@ -310,8 +310,6 @@ class IncomingContentPiece:
         self._appsrc.props.do_timestamp = True
         self._appsrc.props.format = Gst.Format.TIME
         self._appsrc.props.is_live = True
-        self.volume_bin = Gst.ElementFactory.make('volume')
-        self.pipe.add(self.volume_bin)
         self.pipe.add(self._appsrc)
         # Create and add rtpbin
         self._rtp_bin = Gst.parse_bin_from_description(
@@ -340,15 +338,16 @@ class IncomingContentPiece:
     def _on_request_pt_map(self, rtp_bin, session, pt: int):
         self.pt = pt
         media = re.search(r"m=(\S+)", self.track.track_description).group(1)
-        encoding_name, clock_rate = re.search(
-            f"a=rtpmap:{pt} (.*)/(.*)", self.track.track_description
+        encoding_name, clock_rate, channels = re.search(
+            f"a=rtpmap:{pt} (.*?)/(\d+)/?(\d+)?", self.track.track_description
         ).groups()
-
-        caps = Gst.Caps.from_string(
-            f"application/x-rtp,media={media},payload={pt},clock-rate={clock_rate},\
-        encoding-name={encoding_name}"
+        # channels can be None - Gst.Caps accepts that
+        caps = Gst.Caps.from_string((f"application/x-rtp,media={media},"
+                                     f"payload={pt},clock-rate={clock_rate},"
+                                     f"encoding-name={encoding_name.upper()},"
+                                     f"channels={channels}")
         )
-
+        
         return caps
 
     def on_message(self, message):
@@ -356,21 +355,14 @@ class IncomingContentPiece:
 
     def _on_gst_pad_added(self, bin_, pad):
         codec_name = re.search(
-            f"a=rtpmap:{self.pt} (.+)/(\d+)/?(\d+)?",
+            f"a=rtpmap:{self.pt} (.*?)/\d+",
             self.track.track_description,
         ).group(1)
-
         media = re.search(r"m=(\S+)", self.track.track_description).group(1)
         bin_desc = codec_util.get_decode_bin_description(
             media, codec_name, self.track.track_description
         )
-        """
-        self.receiver_sink = Gst.parse_bin_from_description(
-            f"{bin_desc} ! {self.out_sink_name} name=output",
-            # results in something like:
-            # f"queue ! rtppcmudepay ! mulawdec ! audioconvert ! {self.out_sink_name}",
-            True,
-        )"""
+
         self.receiver_sink = Gst.parse_bin_from_description(
             f"{bin_desc}",
             # results in something like:
@@ -407,6 +399,7 @@ class IncomingContentPiece:
             self.pipe.set_state(Gst.State.NULL)
             self.track.message_callback = None
             raise
+
 
 class Content:
     """
@@ -462,15 +455,17 @@ class Content:
     async def add_remote_candidate(self, candidate_sdp):
         self.pc.add_remote_candidate(candidate_sdp, self.mid)
 
-
     async def set_local_description(self):
         if self.media == "audio":
             track_description = "\n".join(
                 [
-                    "audio 9 UDP/TLS/RTP/SAVPF 9 96",
-                    # "a=rtpmap:0 PCMU/8000",
+                    "audio 9 UDP/TLS/RTP/SAVPF 0 8 9 96",
+                    "a=rtpmap:8 PCMA/8000",
+                    "a=rtpmap:0 PCMU/8000",
                     "a=rtpmap:9 G722/8000",
-                    # "a=rtpmap:0 PCMU/8000",
+                    "a=rtpmap:111 opus/48000/2",
+                    "a=fmtp:111 minptime=10;useinbandfec=1",
+                    "a=rtcp-fb:111 transport-cc",
                     f"a=mid:{self.mid}",
                     "a=sendrecv",
                     "a=rtpmap:96 telephone-event/8000",

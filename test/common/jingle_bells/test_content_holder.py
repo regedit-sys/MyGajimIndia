@@ -1,25 +1,25 @@
 import os
 import unittest.mock
+from test.common.jingle_bells.helper import AdhocAsyncTestCase
+from test.common.jingle_bells.helper import mock_app_settings_get
 
 import gi
 import libdatachannel
 
 from gajim.common.jingle_bells import adhoc_async
 from gajim.common.jingle_bells import xmpp_sdp
-from test.common.jingle_bells.helper import AdhocAsyncTestCase, mock_app_settings_get
 
 gi.require_version("Gst", "1.0")
 gi.require_version("GLib", "2.0")
 from gi.repository import Gst
 from gi.repository import Gtk
 
-from gajim.common.jingle_bells.content_holder import (
-    ContentHolder,
-    Content,
-    OutgoingContentPiece,
-    IncomingContentPiece,
-)
-from gajim.common.jingle_bells.codec_util import get_encode_bin_description, get_decode_bin_description
+from gajim.common.jingle_bells.codec_util import get_decode_bin_description
+from gajim.common.jingle_bells.codec_util import get_encode_bin_description
+from gajim.common.jingle_bells.content_holder import Content
+from gajim.common.jingle_bells.content_holder import ContentHolder
+from gajim.common.jingle_bells.content_holder import IncomingContentPiece
+from gajim.common.jingle_bells.content_holder import OutgoingContentPiece
 
 Gst.init([])
 
@@ -38,9 +38,9 @@ class MyWindowSingle(Gtk.Window):
     side_effect=mock_app_settings_get,
 )
 class IncomingContentPieceTest(AdhocAsyncTestCase):
-    async def test_audio(self, *args):
+    async def _test_audio(self, track_desc):
         pc1, pc2, tr1, tr2 = await async_new_local_rtc_pc_test_pair(
-            sample_audio_track_desc
+            track_desc
         )
         outgoing_piece = OutgoingContentPiece("audio")
         incoming_piece = IncomingContentPiece("audio")
@@ -48,7 +48,30 @@ class IncomingContentPieceTest(AdhocAsyncTestCase):
             async with adhoc_async.MyNursery() as n:
                 n.start_soon(outgoing_piece.play(tr1))
                 n.start_soon(incoming_piece.play(tr2))
+    def _get_track_desc(self, codec_id, codec_name_freq):
+        return "\n".join(
+                [
+                    f"audio 9 UDP/TLS/RTP/SAVPF {codec_id}",
+                    "c=IN IP4 0.0.0.0",
+                    f"a=rtpmap:{codec_id} {codec_name_freq}",
+                    "a=mid:audio",
+                    "a=sendrecv",
+                ]
+            )
 
+    async def test_audio_pcmu(self, *args):
+        await self._test_audio(self._get_track_desc('0','PCMU/8000'))
+
+    async def test_audio_pcma(self, *args):
+        await self._test_audio(self._get_track_desc('8','PCMA/8000'))
+
+    async def test_audio_g722(self, *args):
+        await self._test_audio(self._get_track_desc('9','G722/8000'))
+
+    async def test_audio_opus(self, *args):
+        await self._test_audio(self._get_track_desc('111','opus/48000/2'))
+
+    
     async def test_video(self, *args):
         pc1, pc2, tr1, tr2 = await async_new_local_rtc_pc_test_pair(
             sample_video_track_desc

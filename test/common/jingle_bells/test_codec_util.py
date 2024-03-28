@@ -1,7 +1,15 @@
+import os
+import time
 import unittest
+
+from gi.repository import Gst
 from nbxmpp.simplexml import XML2Node
-from gajim.common.jingle_bells import xmpp_sdp
+
 from gajim.common.jingle_bells import codec_util
+from gajim.common.jingle_bells import xmpp_sdp
+
+Gst.init([])
+
 
 class FilterCodecsTestCase(unittest.TestCase):
     def test(self):
@@ -19,14 +27,236 @@ class FilterCodecsTestCase(unittest.TestCase):
             "ulpfec",
         ]:
             self.assertNotIn(f'"{unsupported}"', res)
-        self.assertNotIn('hdrext', res)
+        self.assertNotIn("hdrext", res)
+
+
+def link_appsink_to_appsrc(sender, receiver):
+    def on_new_sample(sink):
+        sample = sink.emit("pull-sample")
+        buf = sample.get_buffer()
+        receiver.get_by_name("myappsrc").emit("push-buffer", buf)
+        return Gst.FlowReturn.OK
+
+    sender.get_by_name("myappsink").connect(
+        "new-sample",
+        on_new_sample,
+    )
+
+sample_track_desc = """
+    m=audio 9 UDP/TLS/RTP/SAVPF 0 8 9 96 111
+    c=IN IP4 0.0.0.0
+    a=mid:audio
+    a=sendrecv
+    a=rtcp-mux
+    a=rtpmap:0 PCMU/8000
+    a=rtpmap:8 PCMA/8000
+    a=rtpmap:9 G722/8000
+    a=rtpmap:96 telephone-event/8000
+    a=rtpmap:111 opus/48000/2
+    """
+
+
+    
+@unittest.skipUnless(
+    os.environ.get("TEST_SOUNDS", False), "TEST_SOUNDS not set"
+)
+class SoundTestDivided(unittest.TestCase):
+    sample = sample_track_desc
+    def _test_sound_manual_caps(self, codec, caps, sample):
+        """Make two pipes, one sending one receiving, with appsrc-appsink.
+        Unlike just _test_sound, this prevents gstreamer from setting caps.
+        """
+        enc = codec_util.get_encode_bin_description(
+            "audio",
+            codec,
+            self.sample,
+        )
+        dec = codec_util.get_decode_bin_description(
+            "audio",
+            codec,
+            self.sample,
+        )
+
+        sender = Gst.parse_launch(
+            f"audiotestsrc ! {enc} ! appsink name=myappsink emit-signals=True "
+        )
+        receiver = Gst.parse_launch(
+            f"appsrc name=myappsrc ! {caps} ! {dec} ! autoaudiosink"
+        )
+        receiver_appsrc = receiver.get_by_name("myappsrc")
+        receiver_appsrc.sync = True
+        receiver_appsrc.props.do_timestamp = True
+        receiver_appsrc.props.format = Gst.Format.TIME
+        receiver_appsrc.props.is_live = True
+
+        link_appsink_to_appsrc(sender, receiver)
+        sender.set_state(Gst.State.PLAYING)
+        receiver.set_state(Gst.State.PLAYING)
+        time.sleep(0.5)
+        receiver.set_state(Gst.State.NULL)
+        sender.set_state(Gst.State.NULL)
+
+    def test_pcmu(self):
+        caps = "application/x-rtp,media=audio,payload=1,clock-rate=8000"
+        self._test_sound_manual_caps("pcmu", caps, self.sample)
+
+    def test_opus_no_inband_feic(self):
+        caps = (
+            "application/x-rtp,media=audio,payload=111,encoding-name=OPUS,"
+            "clock-rate=48000"
+        )
+        self._test_sound_manual_caps("opus", caps, self.sample)
+
+    def test_opus_inband_feic(self):
+        caps = (
+            "application/x-rtp,media=audio,payload=111,encoding-name=OPUS,"
+            "clock-rate=48000"
+        )
+        self._test_sound_manual_caps(
+            "opus",
+            caps,
+            self.sample + "\na=fmtp:111 minptime=10;useinbandfec=1",
+        )
+
+
+@unittest.skipUnless(
+    os.environ.get("TEST_SOUNDS", False), "TEST_SOUNDS not set"
+)
+class SoundTestDirect(unittest.TestCase):
+    sample = sample_track_desc
+
+    def _test_sound(self, codec, sample=sample):
+        """Make one big pipe connecting encoder directly to decoder"""
+        enc = codec_util.get_encode_bin_description(
+            "audio",
+            codec,
+            self.sample,
+        )
+        dec = codec_util.get_decode_bin_description(
+            "audio",
+            codec,
+            self.sample,
+        )
+
+        pipe_desc = f"audiotestsrc ! {enc} ! {dec} ! autoaudiosink"
+        pipe = Gst.parse_launch(pipe_desc)
+        pipe.set_state(Gst.State.PLAYING)
+        time.sleep(0.5)
+        pipe.set_state(Gst.State.NULL)
+
+    def test_pcmu(self):
+        self._test_sound("pcmu")
+
+    def test_pcma(self):
+        self._test_sound("pcmu")
+
+    def test_g722(self):
+        self._test_sound("g722")
+
+    def test_opus_no_inband_feic(self):
+        self._test_sound("opus")
+
+    def test_opus_inband_feic(self):
+        self._test_sound(
+            "opus", self.sample + "\na=fmtp:111 minptime=10;useinbandfec=1"
+        )
 
 
 class GetDecodeBinDescriptionTestCase(unittest.TestCase):
+    sample = sample_track_desc
+    def _assert_desc(self, desc, lst_):
+        self.assertListEqual(desc.split(" ! "), lst_)
+
+    def test_get_encode_bin_description_opus_inband_fec(self):
+        expected = [
+            "audioconvert name=lol",
+            "audioresample name=lol_resample",
+            "queue",
+            "opusenc audio-type=voice inband-fec=true name=lol_encode",
+            "rtpopuspay pt=111 name=lol_rtp_pay",
+        ]
+
+        self._assert_desc(
+            codec_util.get_encode_bin_description(
+                "audio",
+                "opus",
+                self.sample + "\na=fmtp:111 minptime=10;useinbandfec=1",
+            ),
+            expected,
+        )
+
+        self._assert_desc(
+            codec_util.get_encode_bin_description(
+                "audio",
+                "opus",
+                self.sample + "\na=fmtp:111 useinbandfec=1;minptime=10;",
+            ),
+            expected,
+        )
+
+    def test_get_encode_bin_description_opus_no_inband_fec(self):
+        self._assert_desc(
+            codec_util.get_encode_bin_description("audio", "opus", self.sample),
+            [
+                "audioconvert name=lol",
+                "audioresample name=lol_resample",
+                "queue",
+                "opusenc audio-type=voice name=lol_encode",
+                "rtpopuspay pt=111 name=lol_rtp_pay",
+            ],
+        )
+
+    def test_get_decode_bin_description_opus_inband_fec(self):
+        expected = [
+            "queue",
+            "rtpopusdepay name=lol_rtp_depay",
+            "opusdec use-inband-fec=true name=lol_opus_decode",
+            "audioconvert name=lol_convert",
+            "audioresample",
+        ]
+
+        self._assert_desc(
+            codec_util.get_decode_bin_description(
+                "audio",
+                "opus",
+                self.sample + "\na=fmtp:111 minptime=10;useinbandfec=1",
+            ),
+            expected,
+        )
+
+        self._assert_desc(
+            codec_util.get_decode_bin_description(
+                "audio",
+                "opus",
+                self.sample + "\na=fmtp:111 useinbandfec=1;minptime=10;",
+            ),
+            expected,
+        )
+
+    def test_get_decode_bin_description_opus_inband_fec(self):
+        expected = [
+            "queue",
+            "rtpopusdepay name=lol_rtp_depay",
+            "opusdec name=lol_opus_decode",
+            "audioconvert name=lol_convert",
+            "audioresample",
+        ]
+
+        self._assert_desc(
+            codec_util.get_decode_bin_description(
+                "audio",
+                "opus",
+                self.sample,
+            ),
+            expected,
+        )
+
     def test_get_encode_bin_description(self):
         audio_sdp = xmpp_sdp.split_sdp(sample_video_sdp_conv)[1]
         self.assertListEqual(
-            codec_util.get_encode_bin_description("audio", "opus", audio_sdp).split(" ! "),
+            codec_util.get_encode_bin_description(
+                "audio", "opus", audio_sdp
+            ).split(" ! "),
             [
                 "audioconvert name=lol",
                 "audioresample name=lol_resample",
@@ -37,7 +267,9 @@ class GetDecodeBinDescriptionTestCase(unittest.TestCase):
         )
 
         self.assertListEqual(
-            codec_util.get_encode_bin_description("audio", "PCMU", audio_sdp).split(" ! "),
+            codec_util.get_encode_bin_description(
+                "audio", "PCMU", audio_sdp
+            ).split(" ! "),
             [
                 "audioconvert name=lol",
                 "audioresample name=lol_resample",
@@ -50,7 +282,9 @@ class GetDecodeBinDescriptionTestCase(unittest.TestCase):
     def test_get_decode_bin_description(self):
         audio_sdp = xmpp_sdp.split_sdp(sample_video_sdp_conv)[1]
         self.assertListEqual(
-            codec_util.get_decode_bin_description("audio", "opus", audio_sdp).split(" ! "),
+            codec_util.get_decode_bin_description(
+                "audio", "opus", audio_sdp
+            ).split(" ! "),
             [
                 "queue",
                 "rtpopusdepay name=lol_rtp_depay",
@@ -60,7 +294,9 @@ class GetDecodeBinDescriptionTestCase(unittest.TestCase):
             ],
         )
         self.assertListEqual(
-            codec_util.get_decode_bin_description("audio", "pcmu", audio_sdp).split(" ! "),
+            codec_util.get_decode_bin_description(
+                "audio", "pcmu", audio_sdp
+            ).split(" ! "),
             [
                 "queue",
                 "rtppcmudepay name=lol_rtp_depay",
@@ -69,8 +305,10 @@ class GetDecodeBinDescriptionTestCase(unittest.TestCase):
                 "audioresample",
             ],
         )
+
     def _sorted_dict(self, unsorted_dict):
         return {key: value for key, value in sorted(unsorted_dict.items())}
+
     def unify(self, node):
         """
         strip element bodies, oder kids and attrs
@@ -105,7 +343,7 @@ a=rtpmap:124 rtx/90000
 a=fmtp:124 apt=127
 a=rtpmap:125 ulpfec/90000
 a=rtpmap:127 H264/90000
-a=fmtp:127 level-asymmetry-allowed=1;packetization-mode=1;profile-level-id=42e01f
+a=fmtp:127 level-asymmetry-allowed=1;packetization-mode=1;profile-letvel-id=42e01f
 a=rtcp-fb:127 ccm fir
 a=rtcp-fb:127 nack pli
 a=rtcp-fb:127 goog-remb
