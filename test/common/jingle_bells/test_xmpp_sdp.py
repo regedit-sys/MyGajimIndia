@@ -1,16 +1,15 @@
 import re
-
-from nbxmpp.simplexml import XML2Node
-from contextlib import suppress
 import unittest
-from parameterized import parameterized
+from contextlib import suppress
+
 import gi
 import libdatachannel
+from nbxmpp.simplexml import XML2Node
+from parameterized import parameterized
+
 from gajim.common.jingle_bells import xmpp_sdp
 
 gi.require_version("GLib", "2.0")
-gi.require_version("Gst", "1.0")
-gi.require_version("Soup", "3.0")
 from gi.repository import GLib
 
 libdatachannel.threadsafe_scheduler = GLib.idle_add
@@ -510,3 +509,86 @@ class TestXmppSdp(unittest.TestCase):
         for word in ("jingle", "content", "transport", "candidate", "ufrag"):
             self.assertIn(word, res)
 
+
+class TestXmppSdpOrder(unittest.TestCase):
+    def unify(self, node):
+        """
+        strip element bodies, oder kids and attrs
+        """
+        node.data = [datum.strip() for datum in node.data]
+        for k in node.kids:
+            self.unify(k)
+
+    def test_jingle_to_sdp_pt_order_preserved(self):
+        """jingle->sdp: pt order is preserved"""
+        conv_input = XML2Node(conversations_video_session_initiate_example)
+        self.unify(conv_input)
+        res = xmpp_sdp.jingle_to_split_sdp(conv_input)
+        orig_pts = self._collect_pts(conv_input)
+        # print(res[1])
+        self.assertSequenceEqual(
+            re.search("m=.+ 9 UDP/TLS/RTP/SAVPF (.*)", res[0])
+            .group(1)
+            .split(" "),
+            orig_pts[0],
+        )
+        self.assertSequenceEqual(
+            re.search("m=.+ 9 UDP/TLS/RTP/SAVPF (.*)", res[1])
+            .group(1)
+            .split(" "),
+            orig_pts[1],
+        )
+
+    def _collect_pts(self, jingle):
+        orig_pts = []
+        for c in jingle.iterTags("content"):
+            desc = c.getTag("description")
+            orig_pts.append([pt["id"] for pt in desc.iterTags("payload-type")])
+        return orig_pts
+
+    def test_sdp_to_jingle_and_back_pt_order_preserved(self):
+        """sdp->jingle: pt order is preserved"""
+        conv_input = XML2Node(conversations_video_session_initiate_example)
+        self.unify(conv_input)
+        split_sdp = xmpp_sdp.jingle_to_split_sdp(conv_input)
+
+        res = xmpp_sdp.split_sdp_to_jingle(
+            split_sdp, "session-initiate", "1234"
+        )
+        self.assertSequenceEqual(
+            self._collect_pts(res), self._collect_pts(conv_input)
+        )
+
+    def test_sdp_to_jingle_order_preserved(self):
+        sdp = "\n".join(
+            [
+                "v=0",
+                "o=rtc 3415081166 0 IN IP4 127.0.0.1",
+                "s=-",
+                "t=0 0",
+                "a=group:BUNDLE audio",
+                "a=group:LS audio",
+                "a=msid-semantic:WMS *",
+                "a=setup:actpass",
+                "a=ice-ufrag:i2T3",
+                "a=ice-pwd:qroI0GxzU78MjmOYTOT2kd",
+                "a=ice-options:ice2,trickle",
+                "a=fingerprint:sha-256 EA:20:AE:72:7D:A1:D6:F6:70:76:DC:A2:36:66:68:BA:D7:54:11:2F:74:4B:F7:57:A3:66:B7:43:43:83:B1:A5",
+                "m=audio 54468 UDP/TLS/RTP/SAVPF 8 0 9 96",
+                "c=IN IP4 192.168.100.4",
+                "a=mid:audio",
+                "a=rtcp-mux",
+                "a=rtpmap:0 PCMU/8000",
+                "a=rtpmap:8 PCMA/8000",
+                "a=rtpmap:9 G722/8000",
+                "a=rtpmap:96 telephone-event/8000",
+                "a=candidate:1 1 UDP 2122317823 192.168.100.4 54468 typ host",
+                "a=end-of-candidates",
+            ]
+        )
+        self.assertSequenceEqual(
+            self._collect_pts(
+                xmpp_sdp.split_sdp_to_jingle([sdp], "session-initiate", "123")
+            ),
+            ["8 0 9 96".split()],
+        )

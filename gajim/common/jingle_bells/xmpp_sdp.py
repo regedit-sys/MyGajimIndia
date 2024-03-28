@@ -93,12 +93,10 @@ def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
             _attr(desc_node["media"]),
             " 9 UDP/TLS/RTP/SAVPF ",
             " ".join(
-                sorted(
                     [
                         _attr(pt["id"])
                         for pt in desc_node.iterTags("payload-type")
                     ]
-                )
             ),
         ]
     )
@@ -304,9 +302,10 @@ def _populate_jingle_with_media(jingle, sdp):
             "urn:xmpp:jingle:apps:rtp:1 description",
             {"media": re.search("m=(.*?) ", medium).group(1)},
         )
-        for id_, name, clockrate, channels in re.findall(
-                r"a=rtpmap:(\d+) (.*?)/(\d+)/?(\d+)?", medium
-        ):
+        # we want payload-types to come in order
+        pts=re.search(r"m=.+ \d+ UDP/TLS/RTP/SAVPF (.*)", medium).group(1).split()
+        for id_ in pts:
+            name, clockrate, channels=re.search(f"a=rtpmap:{id_} (.*?)/(\d+)/?(\d+)?", medium).groups()
             pt_node = description_node.addChild(
                 "payload-type",
                 {"id": id_, "name": name, "clockrate": clockrate},
