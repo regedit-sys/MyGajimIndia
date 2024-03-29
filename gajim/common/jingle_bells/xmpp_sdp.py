@@ -33,7 +33,7 @@ is converted into:
 
 
 def candidate_sdp_to_jingle_transport_info(session_id, cand_sdp, medium):
-    """ 'candidate:1 1 UDP ...' -> '<transport-info ...>' """
+    """'candidate:1 1 UDP ...' -> '<transport-info ...>'"""
     jingle = nbxmpp.Node(
         tag="jingle",
         attrs={
@@ -48,17 +48,19 @@ def candidate_sdp_to_jingle_transport_info(session_id, cand_sdp, medium):
             "creator": "initiator",
             "name": re.search(r"a=mid:(.*)", medium)[1],
         },
-    ).addChild(node=get_transport_node(medium)).addChild(node=candidate_sdp_to_jingle(cand_sdp))
+    ).addChild(node=get_transport_node(medium)).addChild(
+        node=candidate_sdp_to_jingle(cand_sdp)
+    )
     return jingle
 
 
 def candidate_sdp_to_jingle(sdp: str) -> nbxmpp.Node:
-    """ 'candidate:1 1 UDP ...' -> '<candidate foundation="1" .../>' """
+    """'candidate:1 1 UDP ...' -> '<candidate foundation="1" .../>'"""
     parts = sdp.split(":", 1)[1].split(" ")
     node = nbxmpp.Node("candidate")
     for i, attr in enumerate(_CAND_SDP_FIXED_ATTR_NAMES):
         node[attr] = parts[i]
-        rest = parts[len(_CAND_SDP_FIXED_ATTR_NAMES):]
+        rest = parts[len(_CAND_SDP_FIXED_ATTR_NAMES) :]
     # iterate groups
     helper_iter = iter(rest)
     for k, v in zip(helper_iter, helper_iter):
@@ -68,7 +70,7 @@ def candidate_sdp_to_jingle(sdp: str) -> nbxmpp.Node:
 
 
 def candidate_jingle_to_sdp(node: nbxmpp.Node) -> str:
-    """ '<candidate foundation="1" .../>' -> 'candidate:1 1 UDP ...' """
+    """'<candidate foundation="1" .../>' -> 'candidate:1 1 UDP ...'"""
     attr_vals = [node[key] for key in _CAND_SDP_FIXED_ATTR_NAMES]
     attr_vals[2] = attr_vals[2].lower()  # protocol
     assert attr_vals[2] == "udp", "Incorrect protocol"
@@ -83,29 +85,58 @@ def candidate_jingle_to_sdp(node: nbxmpp.Node) -> str:
     return "candidate:" + " ".join(attr_vals)
 
 
-def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
+def jingle_content_node_to_sdp_m_application(content_node: nbxmpp.Node) -> str:
+    """<content> -> 'm=application ...'"""
+    if content_node["creator"] not in ("initiator", None):
+        raise NotImplementedError("creator")
+    if content_node["senders"] not in ("initiator", None):
+        raise NotImplementedError("senders")
+
+    webrtc_tr_node = content_node.getTag("transport")
+    builder = [
+        ("m=application 9 UDP/DTLS/SCTP webrtc-datachannel",),
+        ("a=mid:", content_node["name"]),
+        ("a=sctp-port:", webrtc_tr_node["sctp-port"]),
+        ("a=max-message-size:", webrtc_tr_node["max-message-size"]),
+    ] + _jingle_transport_node_to_sdp(webrtc_tr_node.getTag("transport"))
+
+    return "\n".join(["".join(line) for line in builder])
+
+def sdp_application_m_to_jingle(sdp, sid, action, ):
+    jingle=nbxmpp.Node("urn:xmpp:jingle:1 jingle", attrs={'sid':sid,'action':action})
+    
+    content_node = jingle.addChild(
+            "content",
+            {
+                "creator": "initiator",
+                "name": re.search(r"a=mid:(.*)", sdp)[1],
+            },
+        )
+    # description_node = content_node.addChild(
+    #     "urn:xmpp:jingle:apps:file-transfer:5 description"
+    # )
+    # file_node=description_node.addChild('urn:xmpp:jingle:apps:file-transfer:5 file')
+    # file_node.addChild('name', payload=name)
+    # file_node.addChild('size', payload=size)
+    # file_node.addChild('mediaType', payload=media_type)
+    webrtc_tr_node=nbxmpp.Node("urn:xmpp:jingle:transports:webrtc-datachannel:1 transport",
+                               attrs={
+                                   'sctp-port':re.search(r"a=sctp-port:(.*)", sdp)[1],
+                                   'max-message-size':re.search(r"a=max-message-size:(.*)", sdp)[1],
+                               })
+    content_node.addChild(node=webrtc_tr_node)
+    tr_node=get_transport_node(sdp)
+    _fill_transport_node_from_sdp(sdp,tr_node)
+    webrtc_tr_node.addChild(node=tr_node)
+    return jingle
+
+
+def _jingle_transport_node_to_sdp(tr_node):
+    """<transport> -> [['a=ice-ufrag:', '...'], ['a=ice-pwd:', '...']]"""
     builder = []
-    desc_node = content_node.getTag("description")
-    # "m=video 9 UDP/TLS/RTP/SAVPF 122 123 124 125 127 35 398 99"
-    builder.append(
-        [
-            "m=",
-            _attr(desc_node["media"]),
-            " 9 UDP/TLS/RTP/SAVPF ",
-            " ".join(
-                    [
-                        _attr(pt["id"])
-                        for pt in desc_node.iterTags("payload-type")
-                    ]
-            ),
-        ]
-    )
-    builder.append(["c=IN IP4 0.0.0.0"])
-    builder.append(["a=mid:", _attr(content_node["name"])])
-    tr_node = content_node.getTag("transport")
+    builder.append(["a=ice-options:trickle"])
     builder.append(["a=ice-ufrag:", tr_node["ufrag"]])
     builder.append(["a=ice-pwd:", tr_node["pwd"]])
-    builder.append(["a=ice-options:trickle"])
 
     if fp_node := tr_node.getTag("fingerprint"):
         builder.append(
@@ -121,6 +152,27 @@ def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
 
     for cand_node in tr_node.iterTags("candidate"):
         builder.append(["a=", candidate_jingle_to_sdp(cand_node)])
+    return builder
+
+
+def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
+    """<content> -> 'm=audio|video...a=...'"""
+    builder = []
+    desc_node = content_node.getTag("description")
+    # "m=video 9 UDP/TLS/RTP/SAVPF 122 123 124 125 127 35 398 99"
+    builder.append(
+        [
+            "m=",
+            _attr(desc_node["media"]),
+            " 9 UDP/TLS/RTP/SAVPF ",
+            " ".join(
+                [_attr(pt["id"]) for pt in desc_node.iterTags("payload-type")]
+            ),
+        ]
+    )
+    builder.append(["c=IN IP4 0.0.0.0"])
+    builder.append(["a=mid:", _attr(content_node["name"])])
+    builder += _jingle_transport_node_to_sdp(content_node.getTag("transport"))
 
     for pt_node in desc_node.iterTags("payload-type"):
         line = [
@@ -163,7 +215,7 @@ def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
     for trrInt in desc_node.iterTags("rtcp-fb-trr-int"):
         raise NotImplementedError
     for hdrext_node in sorted(
-            desc_node.iterTags("rtp-hdrext"), key=lambda hdr: int(hdr["id"])
+        desc_node.iterTags("rtp-hdrext"), key=lambda hdr: int(hdr["id"])
     ):
         builder.append(
             [
@@ -200,7 +252,7 @@ def jingle_content_node_to_sdp_m(content_node: nbxmpp.Node) -> str:
     builder.append(
         [
             "a=",
-            {"both": "sendrecv", None: "sendrecv", "none": "inactive"}[senders]
+            {"both": "sendrecv", None: "sendrecv", "none": "inactive"}[senders],
         ]
     )
     # TODO:
@@ -303,9 +355,15 @@ def _populate_jingle_with_media(jingle, sdp):
             {"media": re.search("m=(.*?) ", medium).group(1)},
         )
         # we want payload-types to come in order
-        pts=re.search(r"m=.+ \d+ UDP/TLS/RTP/SAVPF (.*)", medium).group(1).split()
+        pts = (
+            re.search(r"m=.+ \d+ UDP/TLS/RTP/SAVPF (.*)", medium)
+            .group(1)
+            .split()
+        )
         for id_ in pts:
-            name, clockrate, channels=re.search(f"a=rtpmap:{id_} (.*?)/(\d+)/?(\d+)?", medium).groups()
+            name, clockrate, channels = re.search(
+                f"a=rtpmap:{id_} (.*?)/(\d+)/?(\d+)?", medium
+            ).groups()
             pt_node = description_node.addChild(
                 "payload-type",
                 {"id": id_, "name": name, "clockrate": clockrate},
@@ -314,13 +372,13 @@ def _populate_jingle_with_media(jingle, sdp):
                 pt_node["channels"] = channels
             for params in re.findall(f"a=fmtp:{id_} (.*)", medium):
                 for name, value in re.findall(
-                        r"([\w-]*?)=(.*?)(?=$|;)", params
+                    r"([\w-]*?)=(.*?)(?=$|;)", params
                 ):
                     pt_node.addChild(
                         "parameter", {"name": name, "value": value}
                     )
             for type_, subtype in re.findall(
-                    f"a=rtcp-fb:{id_}\ ([\w-]+) ?(\w+)?", medium
+                f"a=rtcp-fb:{id_}\ ([\w-]+) ?(\w+)?", medium
             ):
                 rtcp_fb_node = pt_node.addChild(
                     "urn:xmpp:jingle:apps:rtp:rtcp-fb:0 rtcp-fb",
@@ -329,8 +387,8 @@ def _populate_jingle_with_media(jingle, sdp):
                 if subtype:
                     rtcp_fb_node["subtype"] = subtype
                 if (
-                        rtcp_fb_node["type"] == "trr-int"
-                        and rtcp_fb_node["subtype"]
+                    rtcp_fb_node["type"] == "trr-int"
+                    and rtcp_fb_node["subtype"]
                 ):
                     raise NotImplementedError
 
@@ -344,7 +402,7 @@ def _populate_jingle_with_media(jingle, sdp):
                 "urn:xmpp:jingle:apps:rtp:rtp-hdrext:0" " extmap-allow-mixed"
             )
         for semantics, ssrc_ids in set(
-                re.findall(r"a=ssrc-group:(.*?) (.*)", medium)
+            re.findall(r"a=ssrc-group:(.*?) (.*)", medium)
         ):
             group = description_node.addChild(
                 "urn:xmpp:jingle:apps:rtp:ssma:0 ssrc-group",
@@ -360,7 +418,7 @@ def _populate_jingle_with_media(jingle, sdp):
                 "urn:xmpp:jingle:apps:rtp:ssma:0 source", {"ssrc": ssrc_id}
             )
             for name, value in re.findall(
-                    f"a=ssrc:{ssrc_id} (.*?):(.*)", medium
+                f"a=ssrc:{ssrc_id} (.*?):(.*)", medium
             ):
                 ssrc_node.addChild("parameter", {"name": name, "value": value})
 
@@ -368,8 +426,21 @@ def _populate_jingle_with_media(jingle, sdp):
             description_node.addChild("rtcp-mux")
 
         transport_node = content_node.addChild(node=get_transport_node(medium))
-        if re.search(r"a=fingerprint:(.*)", medium) and re.search(
-                r"a=setup:(.*)", medium
+        _fill_transport_node_from_sdp(medium, transport_node)
+
+
+def get_transport_node(medium):
+    transport_node = nbxmpp.Node(
+        "urn:xmpp:jingle:transports:ice-udp:1 transport"
+    )
+    transport_node["ufrag"] = re.search(r"a=ice-ufrag:(.*)", medium)[1]
+    transport_node["pwd"] = re.search(r"a=ice-pwd:(.*)", medium)[1]
+    return transport_node
+
+
+def _fill_transport_node_from_sdp(medium, transport_node):
+    if re.search(r"a=fingerprint:(.*)", medium) and re.search(
+            r"a=setup:(.*)", medium
         ):
             fingerprint_node = transport_node.addChild(
                 "urn:xmpp:jingle:apps:dtls:0 fingerprint"
@@ -381,17 +452,8 @@ def _populate_jingle_with_media(jingle, sdp):
                 r"a=setup:(.*)", medium
             ).groups()[0]
             fingerprint_node.data.append(fprint_body)
-        for cand_sdp in re.findall(r"a=(candidate.*)", medium):
-            transport_node.addChild(node=candidate_sdp_to_jingle(cand_sdp))
-
-
-def get_transport_node(medium):
-    transport_node = nbxmpp.Node(
-        "urn:xmpp:jingle:transports:ice-udp:1 transport"
-    )
-    transport_node["ufrag"] = re.search(r"a=ice-ufrag:(.*)", medium)[1]
-    transport_node["pwd"] = re.search(r"a=ice-pwd:(.*)", medium)[1]
-    return transport_node
+    for cand_sdp in re.findall(r"a=(candidate.*)", medium):
+        transport_node.addChild(node=candidate_sdp_to_jingle(cand_sdp))
 
 
 def sdp_to_jingle(sdp, action, session_id):
@@ -417,7 +479,7 @@ def sdp_to_jingle(sdp, action, session_id):
 def _attr(val):
     # assert value is safe for use in sdp attribute
     if val is None:
-        raise ValueError('Tried to pass None')
+        raise ValueError("Tried to pass None")
     if re.search(r"\s", val):
         raise ValueError(f'space char in "{val}"')
     return val
@@ -441,4 +503,3 @@ _CAND_SDP_FIXED_ATTR_NAMES = (
     "ip",
     "port",
 )
-

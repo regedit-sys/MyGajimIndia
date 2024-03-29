@@ -592,3 +592,106 @@ class TestXmppSdpOrder(unittest.TestCase):
             ),
             ["8 0 9 96".split()],
         )
+
+sample_libdatachannel_application_sdp="""
+v=0
+o=rtc 1108392641 0 IN IP4 127.0.0.1
+s=-
+t=0 0
+a=group:BUNDLE 0
+a=msid-semantic:WMS *
+a=setup:actpass
+a=ice-ufrag:9mJU
+a=ice-pwd:gEdM8c3kKMaKtfJR4igwsz
+a=ice-options:ice2,trickle
+a=fingerprint:sha-256 18:59:43:8A:6D:AA:DF:FE:93:57:20:D9:1E:FF:C1:0A:17:E2:66:AC:BA:93:68:79:93:89:53:BB:6D:62:34:30
+m=application 54689 UDP/DTLS/SCTP webrtc-datachannel
+c=IN IP4 192.168.100.4
+a=mid:0
+a=sendrecv
+a=sctp-port:5000
+a=max-message-size:262144
+a=candidate:1 1 UDP 2122317823 192.168.100.4 54689 typ host
+a=end-of-candidates
+"""
+
+sample_file_transfer_session_initiate="""
+<jingle sid="Nu0lPv07EN8O5Wn7jVRszA" action="session-initiate" xmlns="urn:xmpp:jingle:1">
+    <content name="0" creator="initiator" senders="initiator" xmlns="urn:xmpp:jingle:1">
+      <description xmlns="urn:xmpp:jingle:apps:file-transfer:5">
+        <file xmlns="urn:xmpp:jingle:apps:file-transfer:5">
+          <name>af9742ee-85d2-46b6-ba48-e72ffbbbd221.jpg</name>
+          <size>65751</size>
+          <mediaType>image/jpeg</mediaType>
+        </file>
+      </description>
+      <transport sctp-port="5000" max-message-size="262144" xmlns="urn:xmpp:jingle:transports:webrtc-datachannel:1">
+        <transport pwd="8pCYADXbCZECDEIF43PF0cMB" ufrag="G7kH" xmlns="urn:xmpp:jingle:transports:ice-udp:1">
+          <fingerprint setup="actpass" hash="sha-256" xmlns="urn:xmpp:jingle:apps:dtls:0">0D:BD:79:8A:8C:0E:93:B8:B2:B6:F1:7A:6A:07:D2:2B:D4:33:07:4F:30:3F:B7:65:F8:85:08:DE:E7:61:5C:F4</fingerprint>
+          <trickle xmlns="http://gultsch.de/xmpp/drafts/jingle/transports/ice-udp/option"/>
+          <renomination xmlns="http://gultsch.de/xmpp/drafts/jingle/transports/ice-udp/option"/>
+        </transport>
+      </transport>
+    </content>
+    <group semantics="BUNDLE" xmlns="urn:xmpp:jingle:apps:grouping:0">
+      <content name="0"/>
+    </group>
+  </jingle>
+"""
+c_ft_sdp="""
+v=0
+o=- 132571271137347081 2 IN IP4 127.0.0.1
+s=-
+t=0 0
+a=group:BUNDLE 0
+a=extmap-allow-mixed
+a=msid-semantic: WMS
+m=application 9 UDP/DTLS/SCTP webrtc-datachannel
+c=IN IP4 0.0.0.0
+a=ice-ufrag:oElK
+a=ice-pwd:JVbeDULle457szIV5rmHflTl
+a=ice-options:trickle renomination
+a=fingerprint:sha-256 B9:E1:B0:90:70:54:75:71:88:E7:54:54:38:D0:1C:A1:88:4D:C4:86:F0:DC:2B:38:5A:23:01:98:37:77:18:04
+a=setup:actpass
+a=mid:0
+a=sctp-port:5000
+a=max-message-size:262144
+a=ice-options:trickle
+"""
+# not "a=ice-options:trickle" is added artificially
+c_ft_jingle="""
+  <jingle xmlns="urn:xmpp:jingle:1" sid="owKDD0qV1wbmycvPX3JVxA" action="session-initiate">
+    <content name="0" creator="initiator" senders="initiator">
+      <description xmlns="urn:xmpp:jingle:apps:file-transfer:5">
+        <file>
+          <name>efb90df4-8525-41e0-9b17-e91dc5ccf498.jpg</name>
+          <size>99427</size>
+          <mediaType>image/jpeg</mediaType>
+        </file>
+      </description>
+      <transport xmlns="urn:xmpp:jingle:transports:webrtc-datachannel:1" sctp-port="5000" max-message-size="262144">
+        <transport xmlns="urn:xmpp:jingle:transports:ice-udp:1" pwd="JVbeDULle457szIV5rmHflTl" ufrag="oElK">
+          <fingerprint xmlns="urn:xmpp:jingle:apps:dtls:0" setup="actpass" hash="sha-256">B9:E1:B0:90:70:54:75:71:88:E7:54:54:38:D0:1C:A1:88:4D:C4:86:F0:DC:2B:38:5A:23:01:98:37:77:18:04</fingerprint>
+          <trickle xmlns="http://gultsch.de/xmpp/drafts/jingle/transports/ice-udp/option" />
+          <renomination xmlns="http://gultsch.de/xmpp/drafts/jingle/transports/ice-udp/option" />
+        </transport>
+     </transport>
+     </content>
+    <group xmlns="urn:xmpp:jingle:apps:grouping:0" semantics="BUNDLE">
+      <content name="0" />
+    </group>
+</jingle>
+"""
+
+class WebRtcFileTransferTest(unittest.TestCase):
+    def test_jingle_content_node_to_sdp_m_application(self):
+        jingle=XML2Node(c_ft_jingle)
+        sdp_lines=xmpp_sdp.jingle_content_node_to_sdp_m_application(jingle.getTag('content'))
+        orig_sdp_lines=c_ft_sdp
+        self.assertFalse(set(sdp_lines.split('\n')) - set(orig_sdp_lines.split('\n')))
+
+    def test_sdp_application_m_to_jingle(self):
+        r=xmpp_sdp.sdp_application_m_to_jingle(c_ft_sdp, sid='123', action='session-initiate').__str__(1)
+        for sanity_check in ('sctp-port', 'max-message-size', 'webrtc'):
+            self.assertIn(sanity_check, r)
+
