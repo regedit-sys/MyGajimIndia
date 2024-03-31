@@ -531,3 +531,20 @@ def run(coro):
         print(traceback.print_tb(exception.__traceback__))
         raise exception
     return val
+
+
+def wrap_glib(source_object, method, *args,**kwargs):
+    """wraps glib functions using AsyncResult, like vala,
+    so you can just await the result instead of supplying a callback"""
+    f = MyFuture()
+    def cb(source_object, g_async_result):
+        try:
+            f.set_result(getattr(source_object, f"{method}_finish")(g_async_result))
+        except Exception as e:
+            f.set_exception(e)
+    getattr(source_object, f"{method}_async")(
+        *args,**kwargs,
+        callback=cb
+    )
+    return f
+
