@@ -318,6 +318,8 @@ class ChatList(Gtk.ListBox, EventHelper):
             self._on_message_sent(event)
         elif isinstance(event, events.JingleRequestReceived):
             self._on_jingle_request_received(event)
+        elif isinstance(event, events.IncomingCall):
+            self._on_incoming_call(event)
         elif isinstance(event, events.FileRequestReceivedEvent):  # pyright: ignore [reportUnnecessaryIsInstance] # noqa: E501
             self._on_file_request_received(event)
         else:
@@ -666,18 +668,27 @@ class ChatList(Gtk.ListBox, EventHelper):
     def _on_jingle_request_received(self,
                                     event: events.JingleRequestReceived
                                     ) -> None:
-        content_types: list[str] = []
-        for item in event.contents:
-            content_types.append(item.media)
-        if 'audio' in content_types or 'video' in content_types:
-            # AV Call received
-            row = self._chats.get((event.account, JID.from_string(event.jid)))
-            if row is None:
-                return
-            row.set_timestamp(time.time())
-            row.set_nick('')
-            row.set_message_text(
-                _('Call'), icon_name='call-start-symbolic')
+        # content_types: list[str] = []
+        # for item in event.contents:
+        #     content_types.append(item.media)
+        # if 'audio' in content_types or 'video' in content_types:
+        # AV Call received
+        row = self._chats.get((event.account, JID.from_string(event.jid.bare)))
+        if row is None:
+            return
+        row.set_timestamp(time.time())
+        row.set_nick('')
+        row.set_message_text(
+            _('Call'), icon_name='call-start-symbolic')
+
+    def _on_incoming_call(self, event: events.IncomingCall):
+        row = self._chats.get((event.account, JID.from_string(event.session.peer_jid.bare)))
+        if row is None:
+            return
+        row.set_timestamp(time.time())
+        row.set_nick('')
+        row.set_message_text(
+            _('Call'), icon_name='call-start-symbolic')
 
     def _on_file_request_received(self,
                                   event: events.FileRequestReceivedEvent

@@ -275,6 +275,8 @@ class ChatControl(EventHelper):
             ('call-stopped', ged.GUI2, self._on_call_stopped),
             ('jingle-request-received',
              ged.GUI2, self._on_jingle_request_received),
+            ('incoming-call',
+             ged.GUI2, self._on_incoming_call),
             ('file-request-received', ged.GUI2, self._on_file_request_event),
             ('file-request-sent', ged.GUI2, self._on_file_request_event),
             ('http-upload-started', ged.GUI2, self._on_http_upload_started),
@@ -475,10 +477,16 @@ class ChatControl(EventHelper):
 
         self._scrolled_view.update_call_rows()
 
+    def _on_incoming_call(self,
+                                    event: events.IncomingCall
+                                    ):
+        if not self._is_event_processable(event):
+            return
+        self._add_call_message(event=event)
+
     def _on_jingle_request_received(self,
                                     event: events.JingleRequestReceived
                                     ) -> None:
-
         if not self._is_event_processable(event):
             return
 
@@ -568,7 +576,7 @@ class ChatControl(EventHelper):
         if self._allow_add_message():
             self._scrolled_view.add_jingle_file_transfer(event)
 
-    def _add_call_message(self, event: events.JingleRequestReceived) -> None:
+    def _add_call_message(self, event: events.IncomingCall) -> None:
         if self._allow_add_message():
             self._scrolled_view.add_call_message(event=event)
 

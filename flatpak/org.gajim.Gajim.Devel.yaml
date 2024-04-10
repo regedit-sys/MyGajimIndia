@@ -383,7 +383,8 @@ modules:
       - chmod 755 /app/bin/gajim-devel
     sources:
       - type: git
-        url: https://dev.gajim.org/gajim/gajim.git
+        url: https://dev.gajim.org/wusspuss/gajim.git
+        branch: calls
       - type: file
         path: app-overrides.json
       - type: shell
@@ -394,3 +395,17 @@ modules:
           - mv gajim/data/icons/hicolor/scalable/apps/org.gajim.Gajim{.Devel,}.svg
     post-install:
       - install -d /app/plugins
+  - name: libdatachannel
+    buildsystem: cmake
+    sources:
+      - type: git
+        url: https://github.com/paullouisageneau/libdatachannel.git
+        tag: v0.20.2
+  - name: libdatachannel-python
+    buildsystem: simple
+    build-commands:
+      - pip3 install --no-build-isolation .
+    sources:
+      - type: git
+        url: https://github.com/wusspuss/libdatachannel-python.git
+        branch: main

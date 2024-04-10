@@ -43,7 +43,9 @@ class CallManager(EventHelper):
 
         # pylint: disable=line-too-long
         self.register_events([
-            ('jingle-request-received', ged.GUI2, self._on_jingle_request),
+            ('incoming-call', ged.GUI2, self._on_incoming_call),
+            ('call-stopped', ged.GUI2, self._on_call_stopped),
+            ('call-started', ged.GUI2, self._on_call_started),
             ('jingle-connected-received', ged.GUI2, self._on_jingle_connected),
             ('jingle-disconnected-received', ged.GUI2,
              self._on_jingle_disconnected),
@@ -51,51 +53,36 @@ class CallManager(EventHelper):
         ])
         # pylint: enable=line-too-long
 
-    def _on_jingle_request(self, event: events.JingleRequestReceived) -> None:
-        content_types: list[str] = []
-        for item in event.contents:
-            content_types.append(item.media)
-        if not any(item in ('audio', 'video') for item in content_types):
-            return
+    def _on_call_stopped(self, event:events.CallStopped):
+        sound.stop()
 
-        if self._resource_jid is not None:
-            if str(self._resource_jid) != event.fjid:
-                log.info('Received jingle request while in active call: '
-                         '%s, %s',
-                         event.account, event.jid)
-                return
+    def _on_call_started(self, event:events.CallStarted):
+        sound.stop()
 
-        self._account = event.account
-        self._resource_jid = JID.from_string(event.fjid)
+    def _on_incoming_call(self, event:events.IncomingCall):
+        # play sound
+        play_sound('incoming-call-sound', event.account, loop=True)
+        client=app.get_client(event.account)
+        contact = client.get_module('Contacts').get_contact(event.session.peer_jid.bare)
 
-        if 'audio' in content_types:
-            self._set_jingle_state(
-                'audio',
-                JingleState.CONNECTION_RECEIVED,
-                event.sid)
-        if 'video' in content_types:
-            self._set_jingle_state(
-                'video',
-                JingleState.CONNECTION_RECEIVED,
-                event.sid)
+        # add log entry
+        timestamp = time.time()
+        additional_data = AdditionalDataDict()
+        additional_data.set_value('gajim', 'sid', event.session.sid)
+        app.storage.archive.insert_into_logs(
+            event.session.account,
+            event.session.peer_jid.bare,
+            timestamp,
+            KindConstant.CALL_INCOMING,
+            additional_data=additional_data)
 
-        if self._jingle_audio_state in (
-                JingleState.CONNECTED,
-                JingleState.CONNECTING) and 'video' in content_types:
-            self._incoming_video_event = event
-        else:
-            # There is no voice call running running yet
-            play_sound('incoming-call-sound', event.account, loop=True)
-
-            client = app.get_client(event.account)
-            contact = client.get_module('Contacts').get_contact(event.jid)
-            assert isinstance(contact, BareContact)
-            app.ged.raise_event(
-                events.Notification(account=event.account,
-                                    jid=event.jid,
-                                    type='incoming-call',
-                                    title=_('Incoming Call'),
-                                    text=_('%s is calling') % contact.name))
+        # show notification
+        app.ged.raise_event(
+            events.Notification(account=event.account,
+                                jid=event.session.peer_jid.bare,
+                                type='incoming-call',
+                                title=_('Incoming Call'),
+                                text=_('%s is calling') % contact.name))
 
     def _on_jingle_connected(self,
                              event: events.JingleConnectedReceived
@@ -298,33 +285,10 @@ class CallManager(EventHelper):
         client = app.get_client(account)
         contact = client.get_module('Contacts').get_contact(jid)
         assert isinstance(contact, BareContact)
-        call_resources = self._get_call_resources(contact)
-        if not call_resources:
-            return
-
-        # TODO: Resource priority
-        self._account = account
-        self._resource_jid = call_resources[0].jid
-
-        if self._jingle_audio_sid is None:
-            app.ged.raise_event(
-                events.CallStarted(self._account, self._resource_jid))
-
-        if call_type == CallType.VIDEO:
-            sid = client.get_module('Jingle').start_audio_video(
-                str(self._resource_jid))
-            self._set_jingle_state('audio', JingleState.CONNECTING, sid)
-            self._set_jingle_state('video', JingleState.CONNECTING, sid)
-            self._store_outgoing_call(account, jid, sid)
-            return
-
-        if self._jingle_audio_state != JingleState.NULL:
-            self._close_jingle_content(account, self._resource_jid, 'audio')
-        else:
-            sid = client.get_module('Jingle').start_audio(
-                str(self._resource_jid))
-            self._set_jingle_state('audio', JingleState.CONNECTING, sid)
-            self._store_outgoing_call(account, jid, sid)
+        content_types={CallType.VIDEO: ('audio', 'video'),
+                       CallType.AUDIO: ('audio',)}[call_type]
+        client.get_module('Jingle').start_call(jid, content_types)
+        return
 
     def stop_call(self, account: str, contact: types.ResourceContact) -> None:
         self._close_jingle_content(
@@ -369,21 +333,6 @@ class CallManager(EventHelper):
 
     def get_active_call_jid(self) -> JID | None:
         return self._resource_jid
-
-    @staticmethod
-    def decline_call(session: JingleSession) -> None:
-        sound.stop()
-
-        audio = session.get_content('audio')
-        video = session.get_content('video')
-
-        if not session.accepted:
-            session.decline_session()
-        else:
-            if audio is not None:
-                session.reject_content('audio')
-            if video is not None:
-                session.reject_content('video')
 
     def start_dtmf(self, account: str, jid: JID, key: str) -> None:
         content = self._get_audio_content(account, jid)

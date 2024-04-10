@@ -33,6 +33,8 @@ from nbxmpp.structs import StanzaHandler
 from gajim.common import helpers
 from gajim.common import types
 from gajim.common.file_props import FileProp
+from gajim.common.jingle_bells.jingle_av_session import find_jmi_kid, JingleAVSession
+from gajim.common.jingle_bells.client_adapter import ClientAdapter
 from gajim.common.jingle_ft import JingleFileTransfer
 from gajim.common.jingle_rtp import JingleAudio
 from gajim.common.jingle_rtp import JingleVideo
@@ -60,15 +62,36 @@ class Jingle(BaseModule):
                           typ='set',
                           ns=Namespace.JINGLE,
                           callback=self._on_jingle_iq),
+            StanzaHandler(name='message',
+                          ns='urn:xmpp:jingle-message:0',
+                          callback=self._on_jmi)
         ]
 
         # dictionary: sessionid => JingleSession object
-        self._sessions: dict[str, JingleSession] = {}
+        self._sessions: dict[str, JingleSession | JingleAVSession] = {}
 
         # dictionary: (jid, iq stanza id) => JingleSession object,
         # one time callbacks
         self.__iq_responses: dict[tuple[str, str], JingleSession] = {}
         self.files: list[dict[str, Any]] = []
+
+    def watch_iq_response(self, jid, id_, session):
+        self.__iq_responses[(jid, id_)] = session
+
+    def _on_jmi(self,_con: types.xmppClient, stanza, properties):
+        if properties.is_mam_message:
+            return
+        sid = find_jmi_kid(stanza)['id']
+        assert sid is not None
+        if sid not in self._sessions:
+            self._sessions[sid] = JingleAVSession(ClientAdapter.prepare(self._con, self), sid)
+            self._sessions[sid].start_incoming()
+        self._sessions[sid].on_stanza(stanza)
+
+    def start_call(self, jid, content_types):
+        jingle_session = JingleAVSession(ClientAdapter.prepare(self._con, self))
+        self._sessions[jingle_session.sid]=jingle_session
+        jingle_session.start_outgoing(jid, content_types)
 
     def delete_jingle_session(self, sid: str) -> None:
         '''
@@ -120,9 +143,17 @@ class Jingle(BaseModule):
 
         # do we need to create a new jingle object
         if sid not in self._sessions:
-            # TODO: tie-breaking and other things...
-            newjingle = JingleSession(self._con, weinitiate=False, jid=jid,
-                                      iq_id=id_, sid=sid)
+            # Sometimes we get sent stale transport-info upon reconnect - probably because of stream management.
+            # So just ignore if it isn't session-initiate?
+            if jingle['action'] != 'session-initiate':
+                raise nbxmpp.NodeProcessed
+            if jingle.getTag('content').getTag('description')['xmlns'] == 'urn:xmpp:jingle:apps:rtp:1':
+                newjingle = JingleAVSession(ClientAdapter.prepare(self._con, self), sid)
+                newjingle.start_incoming()
+            else:
+                # TODO: tie-breaking and other things...
+                newjingle = JingleSession(self._con, weinitiate=False, jid=jid,
+                                          iq_id=id_, sid=sid)
             self._sessions[sid] = newjingle
         # we already have such session in dispatcher...
         self._sessions[sid].collect_iq_id(id_)
