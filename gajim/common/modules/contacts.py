@@ -224,6 +224,9 @@ class Contacts(BaseModule):
         '''
         return self._contacts[jid]
 
+    def get_contacts(self) -> dict[JID, BareContact | GroupchatContact]:
+        return self._contacts
+
     def get_contacts_with_domain(self,
                                  domain: str
                                  ) -> list[BareContact | GroupchatContact]:
