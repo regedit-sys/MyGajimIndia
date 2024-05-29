@@ -91,7 +91,12 @@ class ContactInfo(Gtk.ApplicationWindow, EventHelper):
         self._ui.main_stack.connect('notify::visible-child-name',
                                     self._on_stack_child_changed)
 
-        self._ui.name_entry.set_text(contact.name)
+        if isinstance(contact, GroupchatParticipant):
+            self._name = contact.nickname
+        else:
+            self._name = contact.name
+
+        self._ui.name_entry.set_text(self._name)
         if contact.is_in_roster:
             self._ui.edit_name_button.show()
 
@@ -183,7 +188,7 @@ class ContactInfo(Gtk.ApplicationWindow, EventHelper):
 
         jid = str(contact.get_address())
 
-        self._ui.contact_name_label.set_text(contact.name)
+        self._ui.contact_name_label.set_text(self._name)
         self._ui.edit_name_button.set_sensitive(
             self._client.state.is_available)
 

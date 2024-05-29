@@ -100,15 +100,15 @@ def get_occupant_info(
     if occupant_id is None:
         return None
 
-    resource = properties.jid.resource
-    assert resource is not None
+    # resource = properties.jid.resource
+    # assert resource is not None
 
     return mod.Occupant(
         account_=account,
         remote_jid_=remote_jid,
         id=str(occupant_id),
         real_remote_jid_=real_jid or VALUE_MISSING,
-        nickname=resource,
+        nickname=contact.nickname,
         updated_at=timestamp,
     )
 

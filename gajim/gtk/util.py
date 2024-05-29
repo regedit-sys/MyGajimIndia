@@ -596,6 +596,9 @@ def get_contact_name_for_message(
             # Fall back to MUC name if contact name is None
             # (may be the case for service messages from the MUC)
             return contact.name
+        if db_row.occupant is not None:
+            if db_row.occupant.nickname:
+                return db_row.occupant.nickname
         return resource
 
     elif db_row.type == MessageType.PM:
@@ -615,8 +618,10 @@ def get_avatar_for_message(
     ) -> cairo.ImageSurface | None:
 
     if isinstance(contact, GroupchatContact):
-        name = get_contact_name_for_message(db_row, contact)
-        resource_contact = contact.get_resource(name)
+        if db_row.resource:
+            resource_contact = contact.get_resource(db_row.resource)
+        else:
+            resource_contact = contact.get_resource(contact.name)
         return resource_contact.get_avatar(
             size, scale, add_show=False)
 

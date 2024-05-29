@@ -1555,5 +1555,12 @@ def format_idle_time(idle_time: datetime) -> str:
     return idle_date.strftime(app.settings.get('date_format'))
 
 
+def is_punycode(string1: str, string2: str) -> bool:
+    try:
+        return string1.encode().decode('punycode') == string2
+    except UnicodeError:
+        return False
+
+
 def get_uuid() -> str:
     return str(uuid.uuid4())

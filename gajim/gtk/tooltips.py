@@ -76,7 +76,7 @@ class GCTooltip:
         '''
         self._hide_grid_children()
 
-        self._ui.nick.set_text(contact.name)
+        self._ui.nick.set_text(contact.nickname)
         self._ui.nick.show()
 
         # Status Message

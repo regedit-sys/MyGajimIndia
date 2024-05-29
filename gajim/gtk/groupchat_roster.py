@@ -51,6 +51,7 @@ class Column(IntEnum):
     TEXT = 1
     IS_CONTACT = 2
     NICK_OR_GROUP = 3
+    RESOURCE = 4
 
 
 CONTACT_SIGNALS = {
@@ -192,10 +193,10 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
             self._tooltip.clear_tooltip()
             return False
 
-        nickname = self._store[iter_][Column.NICK_OR_GROUP]
+        resource = self._store[iter_][Column.RESOURCE]
 
         assert self._contact is not None
-        contact = self._contact.get_resource(nickname)
+        contact = self._contact.get_resource(resource)
 
         value, widget = self._tooltip.get_tooltip(contact)
         tooltip.set_custom(widget)
@@ -231,9 +232,9 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
             return None
         return self._store.get_iter(path)
 
-    def _get_contact_iter(self, nick: str) -> Gtk.TreeIter | None:
+    def _get_contact_iter(self, resource: str) -> Gtk.TreeIter | None:
         try:
-            ref = self._contact_refs[nick]
+            ref = self._contact_refs[resource]
         except KeyError:
             return None
 
@@ -252,14 +253,15 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
 
     def _add_contact(self, contact: types.GroupchatParticipant) -> None:
         group_name, group_text = self._get_group_from_contact(contact)
-        nick = contact.name
+        resource = contact.name
+        nick = contact.nickname
 
         # Create Group
         group_iter = self._get_group_iter(group_name)
         role_path = None
         if not group_iter:
             group_iter = self._store.append(
-                None, [None, group_text, False, group_name])
+                None, [None, group_text, False, group_name, None])
             role_path = self._store.get_path(group_iter)
             group_ref = Gtk.TreeRowReference(self._store, role_path)
             self._group_refs[group_name] = group_ref
@@ -269,12 +271,12 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
                                      self.get_scale_factor())
 
         iter_ = self._store.append(group_iter,
-                                   [surface, nick, True, nick])
-        self._contact_refs[nick] = Gtk.TreeRowReference(
+                                   [surface, nick, True, nick, resource])
+        self._contact_refs[resource] = Gtk.TreeRowReference(
             self._store, self._store.get_path(iter_))
 
         self._draw_groups()
-        self._draw_contact(nick)
+        self._draw_contact(resource)
 
         if (role_path is not None and
                 self._roster.get_model() is not None):
@@ -321,8 +323,8 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
         self._draw_contact(user_contact.name)
 
     def _remove_contact(self, contact: types.GroupchatParticipant) -> None:
-        nick = contact.name
-        iter_ = self._get_contact_iter(nick)
+        resource = contact.name
+        iter_ = self._get_contact_iter(resource)
         if not iter_:
             return
 
@@ -331,7 +333,7 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
             raise ValueError('Trying to remove non-child')
 
         self._store.remove(iter_)
-        del self._contact_refs[nick]
+        del self._contact_refs[resource]
         if not self._store.iter_has_child(group_iter):
             group = self._store[group_iter][Column.NICK_OR_GROUP]
             del self._group_refs[group]
@@ -440,16 +442,16 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
             return
 
         if event.button == Gdk.BUTTON_SECONDARY:
-            self._show_contact_menu(nick, event)
+            self._show_contact_menu(self._store[iter_][Column.RESOURCE], event)
 
         # if event.button == Gdk.BUTTON_MIDDLE:
             # self.roster.emit('row-activated', nick)
 
-    def _show_contact_menu(self, nick: str, event: Gdk.EventButton) -> None:
+    def _show_contact_menu(self, resource: str, event: Gdk.EventButton) -> None:
         assert self._contact is not None
         self_contact = self._contact.get_self()
         assert self_contact is not None
-        contact = self._contact.get_resource(nick)
+        contact = self._contact.get_resource(resource)
         menu = get_groupchat_participant_menu(self._contact.account,
                                               self_contact,
                                               contact)
@@ -563,23 +565,23 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
         self._roster.set_model(self._store)
         self._roster.expand_all()
 
-    def _draw_contact(self, nick: str) -> None:
-        iter_ = self._get_contact_iter(nick)
+    def _draw_contact(self, resource: str) -> None:
+        iter_ = self._get_contact_iter(resource)
         if not iter_:
             return
 
         assert self._contact is not None
-        contact = self._contact.get_resource(nick)
+        contact = self._contact.get_resource(resource)
 
         self._draw_avatar(contact)
 
-        name = GLib.markup_escape_text(contact.name)
+        name = GLib.markup_escape_text(contact.nickname)
         self_contact = self._contact.get_self()
-        if self_contact is not None and self_contact.name == nick:
-            name = p_('own nickname in group chat', '%s (You)' % nick)
+        if self_contact is not None and self_contact.name == resource:
+            name = p_('own nickname in group chat', '%s (You)' % resource)
 
         # Strike name if blocked
-        fjid = f'{self._contact.jid}/{nick}'
+        fjid = f'{self._contact.jid}/{resource}'
         if jid_is_blocked(self._contact.account, fjid):
             name = f'<span strikethrough="true">{name}</span>'
 
@@ -595,8 +597,8 @@ class GroupchatRoster(Gtk.Revealer, EventHelper):
         self._store[iter_][Column.TEXT] = name
 
     def draw_contacts(self) -> None:
-        for nick in self._contact_refs:
-            self._draw_contact(nick)
+        for resource in self._contact_refs:
+            self._draw_contact(resource)
 
     def _draw_groups(self) -> None:
         for group in self._group_refs:

@@ -391,6 +391,7 @@ class AvatarBox(Gtk.EventBox):
 
         self._contact = contact
         self._name = ''
+        self._resource = ''
 
         self._image = Gtk.Image()
         self.add(self._image)
@@ -405,6 +406,9 @@ class AvatarBox(Gtk.EventBox):
 
     def set_name(self, name: str) -> None:
         self._name = name
+
+    def set_resource(self, resource: str | None) -> None:
+        self._resource = resource
 
     def set_merged(self, merged: bool) -> None:
         self._image.set_no_show_all(merged)
@@ -429,11 +433,11 @@ class AvatarBox(Gtk.EventBox):
             if event.button == Gdk.BUTTON_PRIMARY:
                 app.window.activate_action('mention', GLib.Variant('s', self._name))
             elif event.button == Gdk.BUTTON_SECONDARY:
-                self._show_participant_menu(self._name, event)
+                self._show_participant_menu(event)
 
         return Gdk.EVENT_STOP
 
-    def _show_participant_menu(self, nick: str, event: Gdk.EventButton) -> None:
+    def _show_participant_menu(self, event: Gdk.EventButton) -> None:
         assert isinstance(self._contact, GroupchatContact)
         if not self._contact.is_joined:
             return
@@ -441,11 +445,14 @@ class AvatarBox(Gtk.EventBox):
         self_contact = self._contact.get_self()
         assert self_contact is not None
 
-        if nick == self_contact.name:
+        if self._name == self_contact.name:
             # Don’t show menu for us
             return
 
-        contact = self._contact.get_resource(nick)
+        if self._resource is None:
+            contact = self._contact.get_resource(self._contact.name)
+        else:
+            contact = self._contact.get_resource(self._resource)
         menu = get_groupchat_participant_menu(
             self._contact.account, self_contact, contact
         )

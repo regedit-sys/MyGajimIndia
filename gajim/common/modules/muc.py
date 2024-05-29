@@ -42,6 +42,7 @@ from gajim.common.events import MucDecline
 from gajim.common.events import MucInvitation
 from gajim.common.helpers import get_default_muc_config
 from gajim.common.helpers import get_group_chat_nick
+from gajim.common.helpers import is_punycode
 from gajim.common.modules.base import BaseModule
 from gajim.common.modules.bits_of_binary import store_bob_data
 from gajim.common.modules.contacts import GroupchatContact
@@ -685,6 +686,12 @@ class MUC(BaseModule):
             occupant: GroupchatParticipant) -> None:
 
         timestamp = utc_now()
+
+        if properties.nickname:
+            if is_punycode(occupant.resource, properties.nickname):
+                app.storage.cache.set_contact(
+                    self._account, occupant.jid,
+                    'nickname', properties.nickname)
 
         if not occupant.is_available and presence.available:
 
