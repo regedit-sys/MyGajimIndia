@@ -427,7 +427,11 @@ class ChatStack(Gtk.Stack, EventHelper):
 
         if isinstance(contact, GroupchatContact):
             msg_type = 'group-chat-message'
-            title += f' {data.resource} ({contact.name})'
+            if data.occupant is not None and data.occupant.nickname is not None:
+                nickname = data.occupant.nickname
+            else:
+                nickname = data.resource
+            title += f' {nickname} ({contact.name})'
             assert contact.nickname is not None
             needs_highlight = helpers.message_needs_highlight(
                 text, contact.nickname, client.get_own_jid().bare)

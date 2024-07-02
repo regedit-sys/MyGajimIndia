@@ -983,6 +983,12 @@ class GroupchatParticipant(CommonContact):
         return self._jid.resource
 
     @property
+    def nickname(self) -> str:
+        cached = app.storage.cache.get_contact(
+            self._account, self.jid, 'nickname')
+        return cached or self._jid.resource
+
+    @property
     def real_jid(self) -> JID | None:
         return self._presence.real_jid
 

@@ -167,6 +167,8 @@
       <column type="gboolean"/>
       <!-- column-name GroupOrNickname -->
       <column type="gchararray"/>
+      <!-- column-name Resource -->
+      <column type="gchararray"/>
     </columns>
   </object>
 </interface>

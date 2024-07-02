@@ -157,10 +157,12 @@ class MessageRow(BaseRow):
         self.text = message.text
 
         self.name = self._get_contact_name(message, self._contact)
+        self.resource = message.resource
 
-        avatar = self._get_avatar(self.direction, self.name)
+        avatar = self._get_avatar(self.direction, message.resource)
         self._avatar_box.set_from_surface(avatar)
         self._avatar_box.set_name(self.name)
+        self._avatar_box.set_resource(self.resource)
 
         self._meta_box.pack_start(
             NicknameLabel(
@@ -348,12 +350,15 @@ class MessageRow(BaseRow):
 
     def _get_avatar(self,
                     direction: ChatDirection,
-                    name: str
+                    resource: str | None
                     ) -> cairo.ImageSurface | None:
 
         scale = self.get_scale_factor()
         if isinstance(self._contact, GroupchatContact):
-            contact = self._contact.get_resource(name)
+            if resource is None:
+                contact = self._contact.get_resource(self._contact.name)
+            else:
+                contact = self._contact.get_resource(resource)
             return contact.get_avatar(AvatarSize.ROSTER, scale, add_show=False)
 
         if direction == ChatDirection.OUTGOING:
@@ -518,7 +523,7 @@ class MessageRow(BaseRow):
         self._message_icons.set_correction_icon_visible(True)
 
     def update_avatar(self) -> None:
-        avatar = self._get_avatar(self.direction, self.name)
+        avatar = self._get_avatar(self.direction, self.resource)
         self._avatar_box.set_from_surface(avatar)
 
     def set_merged(self, merged: bool) -> None:
