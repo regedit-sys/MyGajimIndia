@@ -180,7 +180,11 @@ class MessageRow(BaseRow):
         if app.preview_manager.is_previewable(self.text, message.oob):
             self._message_widget = PreviewWidget(self._contact.account)
             app.preview_manager.create_preview(
-                self.text, self._message_widget, self._is_outgoing, self._muc_context
+                self.pk,
+                self.text,
+                self._message_widget,
+                self._is_outgoing,
+                self._muc_context,
             )
         else:
             if message.reply is not None:

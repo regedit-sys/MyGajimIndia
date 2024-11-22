@@ -14,7 +14,7 @@ from gi.repository import Gsk
 from gi.repository import Gtk
 
 from gajim.common import app
-from gajim.common.preview import AudioSampleT
+from gajim.common.util.preview_audio import AudioSampleT
 
 log = logging.getLogger("gajim.gtk.preview_audio_visualizer")
 

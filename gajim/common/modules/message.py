@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import dataclasses
 import datetime as dt
+from urllib.parse import urlparse
 
 import nbxmpp
 import sqlalchemy.exc
@@ -41,6 +42,7 @@ from gajim.common.storage.archive.const import ChatDirection
 from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
 from gajim.common.structs import OutgoingMessage
+from gajim.common.util.preview import guess_mime_type
 
 
 class Message(BaseModule):
@@ -224,7 +226,35 @@ class Message(BaseModule):
         if properties.correction is not None:
             correction_id = properties.correction.id
 
-        message_data = mod.Message(
+            ft_data = []
+            
+            if oob_data is not None and oob_data:
+                urlparts = urlparse(oob_data[0].url)
+                mime_type = guess_mime_type(oob_data[0].url)
+
+                source = mod.UrlData(
+                        type = 'urldata',
+                    target = urlparts.geturl(),
+                    scheme_data = None,  # TODO
+                )
+
+                ft_data = [mod.FileTransfer(
+                                            date = timestamp,
+                                        desc = None,
+                                        hash = None,
+                                        hash_algo = None,
+                                        height = None,
+                                        length = None,
+                                        media_type = mime_type,
+                                        name = None,
+                                        size = None,
+                                        width = None,
+                                        state = 0,
+                                        source = [source],
+                )]
+
+
+            message_data = mod.Message(
             account_=self._account,
             remote_jid_=remote_jid,
             type=m_type,
@@ -243,6 +273,7 @@ class Message(BaseModule):
             security_label_=securitylabel_data,
             reply=reply,
             thread_id_=properties.thread,
+            filetransfers=ft_data
         )
 
         try:
@@ -448,9 +479,33 @@ class Message(BaseModule):
             self._account, remote_jid, message.timestamp, message.sec_label)
         reply = get_reply(message.reply_data)
 
+        ft_data = []
         oob_data: list[mod.OOB] = []
         if message.oob_url is not None:
             oob_data.append(mod.OOB(url=message.oob_url, description=None))
+            mine_type = guess_mime_type(message.oob_url)
+
+            source = mod.UrlData(
+                    type = 'urldata',
+                target = message.oob_url,
+                scheme_data = None,  # TODO
+            )
+
+            ft_data = [mod.FileTransfer(
+                                        date = message.timestamp,
+                                    desc = None,
+                                    hash = None,
+                                    hash_algo = None,
+                                    height = None,
+                                    length = None,
+                                    media_type = mine_type,
+                                    name = None,
+                                    size = None,
+                                    width = None,
+                                    state = 0,
+                                    source = [source],
+            )]
+
 
         message_data = mod.Message(
             account_=self._account,
@@ -470,6 +525,7 @@ class Message(BaseModule):
             reply=reply,
             security_label_=securitylabel_data,
             occupant_=occupant,
+            filetransfers=ft_data
         )
 
         pk = app.storage.archive.insert_object(message_data)
