@@ -312,7 +312,7 @@ class Migration:
 
     @timeit
     def _v12(self) -> None:
-        def update_filetransfer_audio(message_pk, duration: float) -> None:
+        def update_filetransfer_audio(message_pk: int, duration: float) -> None:
             values = {'length': int(duration)}
             app.storage.archive.update_filetransfer(message_pk, values)
 
@@ -390,6 +390,7 @@ class Migration:
             if not (orig_path.exists() or bool(filetransfer.media_type in ALLOWED_MIME_TYPES)):
                 continue
 
+            assert filetransfer.media_type is not None
             if filetransfer.media_type.startswith('audio/'):
                 audio_analyzer = AudioAnalyzer(
                     duration_callback=partial(
