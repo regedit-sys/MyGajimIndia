@@ -27,7 +27,6 @@ from sqlalchemy.orm import Mapped
 from sqlalchemy.orm import mapped_column
 from sqlalchemy.orm import MappedAsDataclass
 from sqlalchemy.orm import relationship
-from sqlalchemy.sql.sqltypes import NULLTYPE
 
 from gajim.common import app
 from gajim.common.const import Trust
@@ -319,7 +318,7 @@ class Migration:
 
         with self._engine.begin() as conn:
             stmt = sa.select(mod.Message).where(
-                mod.Message.oob != None
+                mod.Message.oob.isnot(None)
             )
             result = self._archive.get_session().scalars(stmt).all()
             log.debug('Found %s filetransfer messages!', len(result))
@@ -379,7 +378,7 @@ class Migration:
                     }]))
 
         stmt = sa.select(mod.FileTransfer).where(
-            mod.FileTransfer.path != None
+            mod.FileTransfer.path.isnot(None)
         )
         result = self._archive.get_session().scalars(stmt).all()
 

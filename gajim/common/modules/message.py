@@ -227,7 +227,7 @@ class Message(BaseModule):
             correction_id = properties.correction.id
 
             ft_data = []
-            
+
             if oob_data is not None and oob_data:
                 urlparts = urlparse(oob_data[0].url)
                 mime_type = guess_mime_type(oob_data[0].url)

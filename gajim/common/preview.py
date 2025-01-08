@@ -618,7 +618,10 @@ class PreviewManager:
             self.create_thumbnail(preview, data)
 
     @staticmethod
-    def update_filetransfer_audio(message_pk, values: dict[str, Any], duration: float) -> None:
+    def update_filetransfer_audio(
+            message_pk,
+            values: dict[str, Any],
+            duration: float) -> None:
         values['length'] = int(duration)
         app.storage.archive.update_filetransfer(message_pk, values)
 

@@ -132,7 +132,7 @@ class AudioAnalyzer:
                     assert self._duration is not None
                     self._duration_callback(float(self._duration))
                     self._duration_updated = True
-            
+
                     if self._samples_callback is None:
                         self._playbin.set_state(Gst.State.NULL)
                         return
