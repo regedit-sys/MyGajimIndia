@@ -255,47 +255,47 @@ class Message(BaseModule):
 
 
             message_data = mod.Message(
-            account_=self._account,
-            remote_jid_=remote_jid,
-            type=m_type,
-            direction=direction,
-            timestamp=timestamp,
-            state=MessageState.ACKNOWLEDGED,
-            resource=jid.resource,
-            text=message_text,
-            id=message_id,
-            stanza_id=stanza_id,
-            user_delay_ts=user_delay_ts,
-            correction_id=correction_id,
-            encryption_=encryption_data,
-            occupant_=occupant,
-            oob=oob_data,
-            security_label_=securitylabel_data,
-            reply=reply,
-            thread_id_=properties.thread,
-            filetransfers=ft_data
-        )
+                account_=self._account,
+                remote_jid_=remote_jid,
+                type=m_type,
+                direction=direction,
+                timestamp=timestamp,
+                state=MessageState.ACKNOWLEDGED,
+                resource=jid.resource,
+                text=message_text,
+                id=message_id,
+                stanza_id=stanza_id,
+                user_delay_ts=user_delay_ts,
+                correction_id=correction_id,
+                encryption_=encryption_data,
+                occupant_=occupant,
+                oob=oob_data,
+                security_label_=securitylabel_data,
+                reply=reply,
+                thread_id_=properties.thread,
+                filetransfers=ft_data
+            )
 
-        try:
-            pk = app.storage.archive.insert_object(
-                message_data, ignore_on_conflict=False)
-        except sqlalchemy.exc.IntegrityError:
-            self._log.exception('Insertion Error')
-            return
+            try:
+                pk = app.storage.archive.insert_object(
+                    message_data, ignore_on_conflict=False)
+            except sqlalchemy.exc.IntegrityError:
+                self._log.exception('Insertion Error')
+                return
 
-        if correction_id is not None:
-            event = MessageCorrected(account=self._account,
-                                     jid=remote_jid,
-                                     pk=pk,
-                                     correction_id=correction_id)
-            app.ged.raise_event(event)
-            return
+            if correction_id is not None:
+                event = MessageCorrected(account=self._account,
+                                         jid=remote_jid,
+                                         pk=pk,
+                                         correction_id=correction_id)
+                app.ged.raise_event(event)
+                return
 
-        app.ged.raise_event(MessageReceived(account=self._account,
-                                            jid=remote_jid,
-                                            m_type=m_type,
-                                            from_mam=properties.is_mam_message,
-                                            pk=pk))
+            app.ged.raise_event(MessageReceived(account=self._account,
+                                                jid=remote_jid,
+                                                m_type=m_type,
+                                                from_mam=properties.is_mam_message,
+                                                pk=pk))
 
     def _message_error_received(self,
                                 _con: types.NBXMPPClient,
