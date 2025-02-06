@@ -318,7 +318,7 @@ class Migration:
 
         with self._engine.begin() as conn:
             stmt = sa.select(mod.Message).where(
-                mod.Message.oob.isnot(None)
+                mod.Message.oob != sa.null(),
             )
             result = self._archive.get_session().scalars(stmt).all()
             log.debug('Found %s filetransfer messages!', len(result))
@@ -378,7 +378,7 @@ class Migration:
                     }]))
 
         stmt = sa.select(mod.FileTransfer).where(
-            mod.FileTransfer.path.isnot(None)
+            mod.FileTransfer.path != sa.null()
         )
         result = self._archive.get_session().scalars(stmt).all()
 
