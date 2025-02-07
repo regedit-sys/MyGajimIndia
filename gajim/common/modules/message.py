@@ -227,14 +227,22 @@ class Message(BaseModule):
             correction_id = properties.correction.id
 
         ft_data = []
-        if oob_data is not None and oob_data:
+        if oob_data:
             urlparts = urlparse(oob_data[0].url)
             mime_type = guess_mime_type(oob_data[0].url)
+        elif message_text.startswith("oob_url='aesgcm://"):
+            urlparts = urlparse(message_text.lstrip("oob_url='").rstrip("'"))
+            mime_type = guess_mime_type(
+                message_text.lstrip("oob_url='").rstrip("'"))
+        else:
+            urlparts = None
+            mime_type = ''
 
+        if urlparts is not None:
             source = mod.UrlData(
-                type = 'urldata',
-                target = urlparts.geturl(),
-                scheme_data = None,  # TODO
+                type='urldata',
+                target=urlparts.geturl(),
+                scheme_data=None,  # TODO
             )
 
             ft_data = [mod.FileTransfer(

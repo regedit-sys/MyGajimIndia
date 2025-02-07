@@ -316,21 +316,22 @@ class Migration:
             values = {'length': int(duration)}
             app.storage.archive.update_filetransfer(message_pk, values)
 
-        with self._engine.begin() as conn:
-            stmt = sa.select(mod.Message).where(
-                mod.Message.oob != sa.null(),
-            )
-            result = self._archive.get_session().scalars(stmt).all()
-            log.debug('Found %s filetransfer messages!', len(result))
+        preview_manager = PreviewManager()
+        preview_size = app.settings.get('preview_size')
+        orig_dir = preview_manager.orig_dir
+        thumb_dir = preview_manager.thumb_dir
 
-            preview_manager = PreviewManager()
-            preview_size = app.settings.get('preview_size')
-            orig_dir = preview_manager.orig_dir
-            thumb_dir = preview_manager.thumb_dir
-
+        def insert_message_in_db(result):
             for message in result:
-                urlparts = urlparse(message.oob[0].url)
-                orig_path, _ = get_image_paths(message.oob[0].url,
+                if message.oob:
+                    url = message.oob[0].url
+                elif message.text.startswith("aesgcm://"):
+                    url = message.text
+                else:
+                    continue
+
+                urlparts = urlparse(url)
+                orig_path, _ = get_image_paths(url,
                                                urlparts,
                                                preview_size,
                                                orig_dir,
@@ -373,35 +374,80 @@ class Migration:
                     insert(mod.UrlData)
                     .values([{
                         'fk_ft_source_pk': pk_src,
-                        'target': message.oob[0].url,
+                        'target': url,
                         'scheme_data': urlparts.scheme,
                     }]))
 
-        stmt = sa.select(mod.FileTransfer).where(
-            mod.FileTransfer.path != sa.null()
-        )
-        result = self._archive.get_session().scalars(stmt).all()
+        def fetch_messages(start: int, end: int):
+            with self._engine.begin() as conn:
+                return (sa.select(mod.Message)
+                           .filter(
+                        mod.Message.pk >= start,
+                                mod.Message.pk < end,
+                            )
+                )
 
-        for filetransfer in result:
-            if filetransfer.path is None or filetransfer.name is None:
-                continue
+        with (self._engine.begin() as conn):
+            log.debug("Reset filetransfer table!")
+            conn.execute(sa.delete(mod.FileTransfer))
 
-            orig_path = Path(filetransfer.path) / filetransfer.name
-            if not (orig_path.exists() or bool(filetransfer.media_type in ALLOWED_MIME_TYPES)):
-                continue
+            max_pk = self._archive.get_session().query(mod.Message).order_by(
+                mod.Message.pk.desc()).first().pk
 
-            assert filetransfer.media_type is not None
-            if filetransfer.media_type.startswith('audio/'):
-                audio_analyzer = AudioAnalyzer(
-                    duration_callback=partial(
-                        update_filetransfer_audio, filetransfer.fk_message_pk
-                    ))
-                audio_analyzer.analyze_audio(orig_path)
-            elif filetransfer.media_type.startswith('image/'):
-                width, height = get_image_size(orig_path)
-                app.storage.archive.update_filetransfer(filetransfer.fk_message_pk, {
-                    'width': width, 'height': height
-                })
+            step = 5000
+            i = 1
+            while i  < max_pk:
+                stmt = fetch_messages(i, i + step)
+                result = self._archive.get_session().scalars(stmt).all()
+                insert_message_in_db(result)
+
+                if i % 1000 == 0:
+                    # Only go to 50%
+                    app.ged.raise_event(DBMigrationProgress(
+                        count=max_pk, progress=i / 2))
+
+                log.debug("%d-%d/%d (%.2f): Found %d file transfer messages!",
+                          i,
+                          i + step - 1,
+                          max_pk,
+                          (i + step - 1) / max_pk * 100,
+                          len(result))
+
+                i += step
+
+        with self._engine.begin() as conn:
+            stmt_ft = sa.select(mod.FileTransfer).where(
+                mod.FileTransfer.path != sa.null()
+            )
+            result_ft = self._archive.get_session().scalars(stmt_ft).all()
+            num_fts = len(result_ft)
+            for idx, filetransfer in enumerate(result_ft):
+
+                # start at 50%
+                app.ged.raise_event(DBMigrationProgress(count=num_fts,
+                                        progress=(num_fts + idx) / 2))
+
+                if filetransfer.path is None or filetransfer.name is None:
+                    continue
+
+                orig_path = Path(filetransfer.path) / filetransfer.name
+                if not (orig_path.exists() or bool(filetransfer.media_type in ALLOWED_MIME_TYPES)):
+                    continue
+
+                assert filetransfer.media_type is not None
+                if filetransfer.media_type.startswith('audio/'):
+                    audio_analyzer = AudioAnalyzer(
+                        duration_callback=partial(
+                            update_filetransfer_audio, filetransfer.fk_message_pk
+                        ))
+                    audio_analyzer.analyze_audio(orig_path)
+                elif filetransfer.media_type.startswith('image/'):
+                    width, height = get_image_size(orig_path)
+                    app.storage.archive.update_filetransfer(filetransfer.fk_message_pk, {
+                        'width': width, 'height': height
+                    })
+
+
 
         self._execute_multiple(['PRAGMA user_version=12'])
 
