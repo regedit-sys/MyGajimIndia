@@ -21,6 +21,7 @@ import sqlalchemy as sa
 from nbxmpp.protocol import JID
 from nbxmpp.structs import CommonError
 from sqlalchemy import insert
+from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.orm import Mapped
@@ -321,8 +322,8 @@ class Migration:
         orig_dir = preview_manager.orig_dir
         thumb_dir = preview_manager.thumb_dir
 
-        def insert_message_in_db(result):
-            for message in result:
+        def insert_message_in_db(messages: list[mod.Message]):
+            for message in messages:
                 if message.oob:
                     url = message.oob[0].url
                 elif message.text.startswith("aesgcm://"):
@@ -378,7 +379,7 @@ class Migration:
                         'scheme_data': urlparts.scheme,
                     }]))
 
-        def fetch_messages(start: int, end: int):
+        def fetch_messages(start: int, end: int) -> Select[tuple[mod.Message]]:
             return (sa.select(mod.Message)
                        .filter(
                     mod.Message.pk >= start,
@@ -400,7 +401,7 @@ class Migration:
                 insert_message_in_db(result)
 
                 app.ged.raise_event(DBMigrationProgress(
-                    count=max_pk, progress=i / 2))
+                    count=max_pk, progress=i // 2))
 
                 log.debug("Progress: %d-%d/%d (%.2f)",
                           i,
@@ -420,7 +421,7 @@ class Migration:
 
                 # start at 50%
                 app.ged.raise_event(DBMigrationProgress(count=num_fts,
-                                        progress=(num_fts + idx) / 2))
+                                        progress=(num_fts + idx) // 2))
 
                 if filetransfer.path is None or filetransfer.name is None:
                     continue
