@@ -326,7 +326,8 @@ class Migration:
             for message in messages:
                 if message.oob:
                     url = message.oob[0].url
-                elif message.text.startswith("aesgcm://"):
+                elif (message.text is not None
+                      and message.text.startswith("aesgcm://")):
                     url = message.text
                 else:
                     continue
