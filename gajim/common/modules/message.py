@@ -231,9 +231,9 @@ class Message(BaseModule):
             urlparts = urlparse(oob_data[0].url)
             mime_type = guess_mime_type(oob_data[0].url)
         elif message_text.startswith("oob_url='aesgcm://"):
-            urlparts = urlparse(message_text.lstrip("oob_url='").rstrip("'"))
-            mime_type = guess_mime_type(
-                message_text.lstrip("oob_url='").rstrip("'"))
+            oob_url = message_text.removeprefix("oob_url='").removesuffix("'")
+            urlparts = urlparse(oob_url)
+            mime_type = guess_mime_type(oob_url)
         else:
             urlparts = None
             mime_type = ''

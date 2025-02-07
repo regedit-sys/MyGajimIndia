@@ -379,16 +379,14 @@ class Migration:
                     }]))
 
         def fetch_messages(start: int, end: int):
-            with self._engine.begin() as conn:
-                return (sa.select(mod.Message)
-                           .filter(
-                        mod.Message.pk >= start,
-                                mod.Message.pk < end,
-                            )
-                )
+            return (sa.select(mod.Message)
+                       .filter(
+                    mod.Message.pk >= start,
+                            mod.Message.pk < end,
+                        )
+            )
 
         with (self._engine.begin() as conn):
-            log.debug("Reset filetransfer table!")
             conn.execute(sa.delete(mod.FileTransfer))
 
             max_pk = self._archive.get_session().query(mod.Message).order_by(
@@ -401,17 +399,14 @@ class Migration:
                 result = self._archive.get_session().scalars(stmt).all()
                 insert_message_in_db(result)
 
-                if i % 1000 == 0:
-                    # Only go to 50%
-                    app.ged.raise_event(DBMigrationProgress(
-                        count=max_pk, progress=i / 2))
+                app.ged.raise_event(DBMigrationProgress(
+                    count=max_pk, progress=i / 2))
 
-                log.debug("%d-%d/%d (%.2f): Found %d file transfer messages!",
+                log.debug("Progress: %d-%d/%d (%.2f)",
                           i,
                           i + step - 1,
                           max_pk,
-                          (i + step - 1) / max_pk * 100,
-                          len(result))
+                          (i + step - 1) / max_pk * 100)
 
                 i += step
 
