@@ -230,11 +230,7 @@ class Message(BaseModule):
         if oob_data:
             urlparts = urlparse(oob_data[0].url)
             mime_type = guess_mime_type(oob_data[0].url)
-        elif message_text.startswith("oob_url='"):
-            oob_url = message_text.removeprefix("oob_url='").removesuffix("'")
-            urlparts = urlparse(oob_url)
-            mime_type = guess_mime_type(oob_url)
-        elif message_text.startswith("aesgcm://"):
+        elif properties.is_encrypted and message_text.startswith("aesgcm://"):
             urlparts = urlparse(message_text)
             mime_type = guess_mime_type(message_text)
         else:
@@ -496,7 +492,7 @@ class Message(BaseModule):
             mine_type = guess_mime_type(message.oob_url)
 
             source = mod.UrlData(
-                    type = 'urldata',
+                type = 'urldata',
                 target = message.oob_url,
                 scheme_data = None,  # TODO
             )
