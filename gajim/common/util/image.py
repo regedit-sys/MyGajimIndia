@@ -4,10 +4,10 @@
 
 from __future__ import annotations
 
-import math
 from typing import cast
 
 import logging
+import math
 from io import BytesIO
 from pathlib import Path
 
