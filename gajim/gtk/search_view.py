@@ -35,6 +35,7 @@ from gajim.common.storage.archive.const import MessageType
 from gajim.common.storage.archive.models import Message
 
 from gajim.gtk.builder import get_builder
+from gajim.gtk.const import MessageHighlightType
 from gajim.gtk.conversation.message_widget import MessageWidget
 from gajim.gtk.util.classes import SignalManager
 from gajim.gtk.util.misc import convert_py_to_glib_datetime
@@ -356,14 +357,16 @@ class SearchView(Gtk.Box, SignalManager, EventHelper):
             if meta is None:
                 return
 
-            control.scroll_to_message(*meta)
+            control.scroll_to_message(*meta, MessageHighlightType.SEARCH)
 
     @staticmethod
     def _on_row_activated(_listbox: SearchView, row: ResultRow) -> None:
         control = app.window.get_control()
         if control.has_active_chat():
             if control.contact.jid == row.remote_jid:
-                control.scroll_to_message(row.pk, row.timestamp)
+                control.scroll_to_message(
+                    row.pk, row.timestamp, MessageHighlightType.SEARCH
+                )
                 return
 
         # Other chat or no control opened
@@ -376,7 +379,9 @@ class SearchView(Gtk.Box, SignalManager, EventHelper):
         app.window.add_chat(row.account, jid, chat_type, select=True)
         control = app.window.get_control()
         if control.has_active_chat():
-            control.scroll_to_message(row.pk, row.timestamp)
+            control.scroll_to_message(
+                row.pk, row.timestamp, MessageHighlightType.SEARCH
+            )
 
     def set_focus(self) -> None:
         self._ui.search_entry.grab_focus()

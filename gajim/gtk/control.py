@@ -38,6 +38,7 @@ from gajim.common.util.user_strings import get_uf_affiliation
 from gajim.common.util.user_strings import get_uf_role
 
 from gajim.gtk.builder import get_builder
+from gajim.gtk.const import MessageHighlightType
 from gajim.gtk.conversation.jump_to_end_button import JumpToEndButton
 from gajim.gtk.conversation.message_selection import MessageSelection
 from gajim.gtk.conversation.rows.widgets import MessageRowActions
@@ -177,7 +178,12 @@ class ChatControl(EventHelper):
     def view_is_at_bottom(self) -> bool:
         return self._scrolled_view.get_autoscroll()
 
-    def scroll_to_message(self, pk: int, timestamp: dt.datetime) -> None:
+    def scroll_to_message(
+        self,
+        pk: int,
+        timestamp: dt.datetime,
+        highlight_type: MessageHighlightType | None = None,
+    ) -> None:
         row = self._scrolled_view.get_row_by_pk(pk)
         if row is None:
             # Clear view and reload conversation around timestamp
@@ -188,9 +194,15 @@ class ChatControl(EventHelper):
             )
             self._add_messages(messages)
             self._scrolled_view.set_history_complete(False, False)
+            if (
+                highlight_type == MessageHighlightType.LAST_READ
+                and messages[-1].pk == pk
+            ):
+                # Last read indicator should not be shown for last message in view
+                highlight_type = None
 
         GLib.idle_add(self._scrolled_view.block_signals, False)
-        GLib.idle_add(self._scrolled_view.scroll_to_message_and_highlight, pk)
+        GLib.idle_add(self._scrolled_view.scroll_to_message, pk, highlight_type)
 
     def mark_as_read(self) -> None:
         self._jump_to_end_button.reset_unread_count()
@@ -218,7 +230,14 @@ class ChatControl(EventHelper):
         self._jump_to_end_button.switch_contact(contact)
         self._message_row_actions.switch_contact(contact)
         self._scrolled_view.switch_contact(contact)
-        self._request_history(None, True)
+
+        last_read = contact.get_last_read()
+        if last_read is None:
+            self._request_history(None, True)
+        else:
+            pk, timestamp = last_read
+            self.scroll_to_message(pk, timestamp, MessageHighlightType.LAST_READ)
+
         self._groupchat_state.switch_contact(contact)
         self._roster.switch_contact(contact)
 

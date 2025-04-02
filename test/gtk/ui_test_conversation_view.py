@@ -23,6 +23,7 @@ from gajim.common.storage.events.storage import EventStorage
 from gajim.common.util.datetime import utc_now
 
 from gajim.gtk.avatar import generate_default_avatar
+from gajim.gtk.const import MessageHighlightType
 from gajim.gtk.control import ChatControl
 from gajim.gtk.util.misc import convert_surface_to_texture
 from gajim.gtk.widgets import GajimAppWindow
@@ -71,13 +72,16 @@ class TestConversationView(GajimAppWindow):
             generate_default_avatar("T", (0.2, 0.1, 0.7), AvatarSize.ROSTER, 1)
         )
         contact.get_avatar = MagicMock(return_value=avatar)
+        contact.get_last_read = MagicMock(return_value=None)
         contact.settings = ContactSettings(ACCOUNT, JID.from_string(ACCOUNT))
         contact.disconnect_all_from_obj = MagicMock()
         return contact
 
     def _on_jump_to_clicked(self, _button: Gtk.Button) -> None:
         # BASE_TIMESTAMP + 500
-        self._chat_control.scroll_to_message(500, utc_now())
+        self._chat_control.scroll_to_message(
+            500, utc_now(), MessageHighlightType.SEARCH
+        )
 
 
 def add_archive_messages() -> None:

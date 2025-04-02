@@ -1112,10 +1112,6 @@ class MainWindow(Gtk.ApplicationWindow, EventHelper):
         chat_list_stack = self._chat_page.get_chat_list_stack()
         chat_list_stack.mark_as_read(account, jid)
 
-        if not send_marker or not unread_count:
-            # Read marker must be sent only once
-            return
-
         last_message = app.storage.archive.get_last_conversation_row(account, jid)
         if last_message is None or last_message.id is None:
             return
@@ -1125,6 +1121,11 @@ class MainWindow(Gtk.ApplicationWindow, EventHelper):
         assert isinstance(
             contact, BareContact | GroupchatContact | GroupchatParticipant
         )
+        contact.set_last_read(last_message.pk, last_message.timestamp)
+
+        if not send_marker or not unread_count:
+            # Read marker must be sent only once
+            return
 
         client.get_module("ChatMarkers").send_displayed_marker(
             contact, last_message.id, last_message.stanza_id
