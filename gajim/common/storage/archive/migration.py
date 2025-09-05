@@ -8,14 +8,20 @@ from typing import Any
 
 import json
 import logging
+import os
 import uuid
 from datetime import datetime
 from datetime import timedelta
 from datetime import UTC
+from functools import partial
+from pathlib import Path
+from urllib.parse import urlparse
 
 import sqlalchemy as sa
 from nbxmpp.protocol import JID
 from nbxmpp.structs import CommonError
+from sqlalchemy import insert
+from sqlalchemy import Select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase
 from sqlalchemy.orm import Mapped
@@ -27,12 +33,20 @@ from gajim.common import app
 from gajim.common.const import Trust
 from gajim.common.events import DBMigrationFinished
 from gajim.common.events import DBMigrationProgress
+from gajim.common.preview import ALLOWED_MIME_TYPES
+from gajim.common.preview import PreviewManager
 from gajim.common.storage.archive import models as mod
 from gajim.common.storage.archive.const import ChatDirection
 from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
+from gajim.common.storage.archive.models import FileTransfer
 from gajim.common.storage.base import AlchemyStorage
 from gajim.common.storage.base import is_unique_constraint_error
+from gajim.common.storage.base import timeit
+from gajim.common.util.image import get_image_size
+from gajim.common.util.preview import get_image_paths
+from gajim.common.util.preview import guess_mime_type
+from gajim.common.util.preview_audio import AudioAnalyzer
 
 log = logging.getLogger('gajim.c.storage.archive.migration')
 
@@ -120,6 +134,8 @@ class Migration:
             self._v11_and_v12()
         if user_version < 13:
             self._v13()
+        if user_version < 14:
+            self._v14()
 
         app.ged.raise_event(DBMigrationFinished())
 
@@ -294,6 +310,144 @@ class Migration:
             ('PRAGMA user_version=13', None)
         ]
         self._execute_multiple_with_error(statements)
+
+    @timeit
+    def _v12(self) -> None:
+        def update_filetransfer_audio(message_pk: int, duration: float) -> None:
+            values = {'length': int(duration)}
+            app.storage.archive.update_filetransfer(message_pk, values)
+
+        preview_manager = PreviewManager()
+        preview_size = app.settings.get('preview_size')
+        orig_dir = preview_manager.orig_dir
+        thumb_dir = preview_manager.thumb_dir
+
+        def insert_message_in_db(messages: list[mod.Message]):
+            for message in messages:
+                if message.oob:
+                    url = message.oob[0].url
+                elif (message.text is not None
+                      and message.text.startswith("aesgcm://")):
+                    url = message.text
+                else:
+                    continue
+
+                urlparts = urlparse(url)
+                orig_path, _ = get_image_paths(url,
+                                               urlparts,
+                                               preview_size,
+                                               orig_dir,
+                                               thumb_dir)
+                size = None
+                mime_type = None
+                if orig_path.exists():
+                    size = os.stat(orig_path).st_size
+                    mime_type = guess_mime_type(orig_path)
+
+                pk_ft = conn.execute(
+                    insert(mod.FileTransfer)
+                    .values([{
+                        'fk_message_pk': message.pk,
+                        'desc': None,
+                        'hash': None,
+                        'hash_algo': None,
+                        'length': None,
+                        'media_type': mime_type,
+                        'name': orig_path.name,
+                        'size': size,
+                        'width': None,
+                        'height': None,
+                        'state': None,
+                        'path': str(orig_path.parent)
+                    }
+                    ]).returning(FileTransfer)
+                ).scalar()
+
+                pk_src = conn.execute(
+                    insert(mod.FileTransferSource)
+                    .values([{
+                        'fk_filetransfer_pk': pk_ft,
+                        'type': 'urldata'
+                    }])
+                    .returning(mod.FileTransferSource)
+                ).scalar()
+
+                conn.execute(
+                    insert(mod.UrlData)
+                    .values([{
+                        'fk_ft_source_pk': pk_src,
+                        'target': url,
+                        'scheme_data': urlparts.scheme,
+                    }]))
+
+        def fetch_messages(start: int, end: int) -> Select[tuple[mod.Message]]:
+            return (sa.select(mod.Message)
+                       .filter(
+                    mod.Message.pk >= start,
+                            mod.Message.pk < end,
+                        )
+            )
+
+        with (self._engine.begin() as conn):
+            conn.execute(sa.delete(mod.FileTransfer))
+
+            max_pk = self._archive.get_session().query(mod.Message).order_by(
+                mod.Message.pk.desc()).first().pk
+
+            step = 5000
+            i = 1
+            while i  < max_pk:
+                stmt = fetch_messages(i, i + step)
+                result = self._archive.get_session().scalars(stmt).all()
+                insert_message_in_db(result)
+
+                app.ged.raise_event(DBMigrationProgress(
+                    count=max_pk, progress=i // 2))
+
+                log.debug("Progress: %d-%d/%d (%.2f)",
+                          i,
+                          i + step - 1,
+                          max_pk,
+                          (i + step - 1) / max_pk * 100)
+
+                i += step
+
+        with self._engine.begin() as conn:
+            stmt_ft = sa.select(mod.FileTransfer).where(
+                mod.FileTransfer.path != sa.null()
+            )
+            result_ft = self._archive.get_session().scalars(stmt_ft).all()
+            num_fts = len(result_ft)
+            for idx, filetransfer in enumerate(result_ft):
+
+                # start at 50%
+                app.ged.raise_event(DBMigrationProgress(count=num_fts,
+                                        progress=(num_fts + idx) // 2))
+
+                if filetransfer.path is None or filetransfer.name is None:
+                    continue
+
+                orig_path = Path(filetransfer.path) / filetransfer.name
+                if not (orig_path.exists() or bool(filetransfer.media_type in ALLOWED_MIME_TYPES)):
+                    continue
+
+                assert filetransfer.media_type is not None
+                if filetransfer.media_type.startswith('audio/'):
+                    audio_analyzer = AudioAnalyzer(
+                        duration_callback=partial(
+                            update_filetransfer_audio, filetransfer.fk_message_pk
+                        ))
+                    audio_analyzer.analyze_audio(orig_path)
+                elif filetransfer.media_type.startswith('image/'):
+                    width, height = get_image_size(orig_path)
+                    app.storage.archive.update_filetransfer(filetransfer.fk_message_pk, {
+                        'width': width, 'height': height
+                    })
+
+
+
+        self._execute_multiple(['PRAGMA user_version=12'])
+
 
     def _get_account_pks(self, conn: sa.Connection) -> list[int]:
         account_pks: list[int] = []

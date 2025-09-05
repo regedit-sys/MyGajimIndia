@@ -535,9 +535,11 @@ class ChatControl(EventHelper):
             self._jump_to_end_button.add_unread_count()
 
     def _add_db_row(self, message: Message):
-        if message.filetransfers:
-            self._scrolled_view.add_jingle_file_transfer(message=message)
-            return
+        for ft in message.filetransfers:
+            for src in ft.source:
+                if src.type == "jingleft":
+                    self._scrolled_view.add_jingle_file_transfer(message=message)
+                    return
 
         if message.call is not None:
             self._scrolled_view.add_call_message(message=message)

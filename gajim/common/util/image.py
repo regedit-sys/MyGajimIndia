@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import cast
 
 import logging
+import math
 from io import BytesIO
 from pathlib import Path
 
@@ -125,6 +126,34 @@ def scale_with_ratio(size: int, width: int, height: int) -> tuple[int, int]:
     ratio = width / float(height)
     return size, int(size / ratio)
 
+def get_image_size(path: Path) -> tuple[int | None, int | None]:
+    try:
+        image = Image.open(path)
+    except (Image.DecompressionBombError, Image.DecompressionBombWarning) as error:
+        log.warning('Decompression bomb detected: %s', error)
+        raise
+    except Exception as error:
+        log.warning('making pil thumbnail failed: %s', error)
+        return None, None
+    image.close()
+    return image.width, image.height
+
+
+def get_thumbnail_size(pixbuf: GdkPixbuf.Pixbuf, size: int) -> tuple[int, int]:
+    # Calculates the new thumbnail size while preserving the aspect ratio
+    image_width = pixbuf.get_width()
+    image_height = pixbuf.get_height()
+
+    if image_width > image_height:
+        if image_width > size:
+            image_height = math.ceil(size / float(image_width) * image_height)
+            image_width = int(size)
+    else:
+        if image_height > size:
+            image_width = math.ceil(size / float(image_height) * image_width)
+            image_height = int(size)
+
+    return image_width, image_height
 
 def resize_gif(
     image: ImageFile.ImageFile, output_file: BytesIO, resize_to: tuple[int, int]

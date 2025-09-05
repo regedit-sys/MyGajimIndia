@@ -43,6 +43,7 @@ from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
 from gajim.common.storage.archive.models import Account
 from gajim.common.storage.archive.models import Base
+from gajim.common.storage.archive.models import FileTransfer
 from gajim.common.storage.archive.models import MAMArchiveState
 from gajim.common.storage.archive.models import Message
 from gajim.common.storage.archive.models import MessageError
@@ -334,6 +335,12 @@ class MessageArchiveStorage(AlchemyStorage):
         stmt = stmt.returning(table.pk)
         pk = session.scalar(stmt)
         return pk
+
+    @with_session
+    @timeit
+    def update_filetransfer(self, session: Session, message_pk: int, values: dict[str, Any]) -> None:
+        (session.query(FileTransfer).filter(FileTransfer.fk_message_pk == message_pk).update(values))
+        session.commit()
 
     @with_session
     @timeit

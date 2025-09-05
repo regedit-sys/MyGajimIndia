@@ -22,11 +22,11 @@ except Exception:
 
 from gajim.common import app
 from gajim.common.i18n import _
-from gajim.common.preview import AudioSampleT
+from gajim.common.util.preview_audio import AudioAnalyzer
+from gajim.common.util.preview_audio import AudioSampleT
 from gajim.common.util.text import format_duration
 
 from gajim.gtk.builder import get_builder
-from gajim.gtk.preview_audio_analyzer import AudioAnalyzer
 from gajim.gtk.preview_audio_visualizer import AudioVisualizerWidget
 from gajim.gtk.util.classes import SignalManager
 
@@ -99,8 +99,9 @@ class AudioWidget(Gtk.Box, SignalManager):
             # Analyze the audio to determine samples and duration,
             # calls self._update_audio_data when done.
             self._audio_analyzer = AudioAnalyzer(
-                file_path, self._update_duration, self._update_samples
+                self._update_duration, self._update_samples
             )
+            self._audio_analyzer.analyze_audio(file_path)
         else:
             self._audio_visualizer.set_samples(self._state.samples)
             self._update_ui()
@@ -197,8 +198,9 @@ class AudioWidget(Gtk.Box, SignalManager):
         self._playbin.set_property("uri", file_path.as_uri())
 
         self._audio_analyzer = AudioAnalyzer(
-            file_path, self._update_duration, self._update_samples
+            self._update_duration, self._update_samples
         )
+        self._audio_analyzer.analyze_audio(file_path)
 
         self._playbin.set_state(Gst.State.READY)
         self._is_ready = True

@@ -36,6 +36,7 @@ from gajim.common.i18n import _
 from gajim.common.multiprocess.thumbnail import create_thumbnail
 from gajim.common.storage.archive import models as mod
 from gajim.common.util.http import create_http_request
+from gajim.common.util.image import get_image_size
 from gajim.common.util.preview import aes_decrypt
 from gajim.common.util.preview import filename_from_uri
 from gajim.common.util.preview import get_image_paths
@@ -43,6 +44,8 @@ from gajim.common.util.preview import get_previewable_mime_types
 from gajim.common.util.preview import guess_mime_type
 from gajim.common.util.preview import parse_fragment
 from gajim.common.util.preview import split_geo_uri
+from gajim.common.util.preview_audio import AudioAnalyzer
+from gajim.common.util.preview_audio import AudioSampleT
 from gajim.common.util.user_strings import get_tls_error_phrases
 
 log = logging.getLogger('gajim.c.preview')
@@ -54,7 +57,6 @@ mime_types = set(MIME_TYPES)
 # Merge both: if it’s a previewable image, it should be allowed
 ALLOWED_MIME_TYPES = mime_types.union(PREVIEWABLE_MIME_TYPES)
 
-AudioSampleT = list[tuple[float, float]]
 
 
 @dataclass
@@ -70,6 +72,7 @@ class AudioPreviewState:
 
 class Preview:
     def __init__(self,
+                 message_pk: int,
                  uri: str,
                  urlparts: ParseResult | None,
                  orig_path: Path | None,
@@ -81,6 +84,7 @@ class Preview:
                  ) -> None:
 
         self.id = str(uuid.uuid4())
+        self._message_pk = message_pk
         self._uri = uri
         self._urlparts = urlparts
         self._filename = filename_from_uri(uri)
@@ -127,6 +131,15 @@ class Preview:
     def is_audio(self) -> bool:
         is_allowed = bool(self.mime_type in ALLOWED_MIME_TYPES)
         return is_allowed and self.mime_type.startswith('audio/')
+
+    @property
+    def is_image(self) -> bool:
+        is_allowed = bool(self.mime_type in ALLOWED_MIME_TYPES)
+        return is_allowed and self.mime_type.startswith('image/')
+
+    @property
+    def message_pk(self):
+        return self._message_pk
 
     @property
     def uri(self) -> str:
@@ -211,6 +224,14 @@ class PreviewManager:
 
         log.info('Supported mime types for preview')
         log.info(sorted(PREVIEWABLE_MIME_TYPES))
+
+    @property
+    def orig_dir(self):
+        return self._orig_dir
+
+    @property
+    def thumb_dir(self):
+        return self._thumb_dir
 
     def get_preview(self, preview_id: str) -> Preview | None:
         return self._previews.get(preview_id)
@@ -320,6 +341,7 @@ class PreviewManager:
         return True
 
     def create_preview(self,
+                       message_pk: int,
                        uri: str,
                        widget: Any,
                        from_us: bool,
@@ -327,12 +349,12 @@ class PreviewManager:
                        ) -> None:
 
         if uri.startswith('geo:'):
-            preview = Preview(uri, None, None, None, 96, widget)
+            preview = Preview(message_pk, uri, None, None, None, 96, widget)
             preview.update_widget()
             self._previews[preview.id] = preview
             return
 
-        preview = self._process_web_uri(uri, widget, from_us, context)
+        preview = self._process_web_uri(message_pk, uri, widget, from_us, context)
         self._previews[preview.id] = preview
 
         if not app.settings.get('enable_file_preview'):
@@ -400,6 +422,7 @@ class PreviewManager:
         return GLib.SOURCE_REMOVE
 
     def _process_web_uri(self,
+                         message_pk: int,
                          uri: str,
                          widget: Any,
                          from_us: bool,
@@ -412,7 +435,8 @@ class PreviewManager:
                                                 size,
                                                 self._orig_dir,
                                                 self._thumb_dir)
-        return Preview(uri,
+        return Preview(message_pk,
+                       uri,
                        urlparts,
                        orig_path,
                        thumb_path,
@@ -594,6 +618,14 @@ class PreviewManager:
             self.create_thumbnail(preview, data)
 
     @staticmethod
+    def update_filetransfer_audio(
+            message_pk,
+            values: dict[str, Any],
+            duration: float) -> None:
+        values['length'] = int(duration)
+        app.storage.archive.update_filetransfer(message_pk, values)
+
+    @staticmethod
     def _on_orig_write_finished(_result: bool,
                                 error: GLib.Error | None,
                                 preview: Preview) -> None:
@@ -610,6 +642,26 @@ class PreviewManager:
             # Don’t update preview if thumb is already displayed,
             # but update preview for audio files
             preview.update_widget()
+        ft_data = {
+                    'media_type': preview.mime_type,
+                    'size': preview.file_size,
+                    'name': preview.orig_path.name,
+                    'path': str(preview.orig_path.parent)
+                    }
+
+        if preview.is_audio:
+            audio_analyzer = AudioAnalyzer(
+                     duration_callback = partial(
+                        PreviewManager.update_filetransfer_audio,
+                         preview.message_pk,
+                         ft_data
+                        ))
+            audio_analyzer.analyze_audio(preview.orig_path)
+        elif preview.is_image:
+            width, height = get_image_size(preview.orig_path)
+            ft_data['width'] = width
+            ft_data['height'] = height
+        app.storage.archive.update_filetransfer(preview.message_pk, ft_data)
 
     @staticmethod
     def _on_thumb_write_finished(_result: bool,

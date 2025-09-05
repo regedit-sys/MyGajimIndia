@@ -19,17 +19,17 @@ except Exception:
         from gi.repository import Gst
 
 from gajim.common import app
-from gajim.common.preview import AudioSampleT
 
-log = logging.getLogger("gajim.gtk.preview_audio_analyzer")
+log = logging.getLogger("gajim.c.u.preview_audio_analyzer")
+
+AudioSampleT = list[tuple[float, float]]
 
 
 class AudioAnalyzer:
     def __init__(
         self,
-        filepath: Path,
         duration_callback: Callable[[float], None],
-        samples_callback: Callable[[AudioSampleT], None],
+        samples_callback: Callable[[AudioSampleT], None] | None = None
     ) -> None:
 
         if not app.is_installed("GST"):
@@ -54,10 +54,8 @@ class AudioAnalyzer:
         self._level: Gst.Element | None = None
         self._bus_watch_id: int = 0
 
-        if filepath.is_file():
-            self._setup_audio_analyzer(filepath)
 
-    def _setup_audio_analyzer(self, file_path: Path) -> None:
+    def  analyze_audio(self, file_path: Path) -> None:
         assert isinstance(self._playbin, Gst.Bin)
 
         audio_sink = Gst.Bin.new("audiosink")
@@ -99,8 +97,6 @@ class AudioAnalyzer:
             self._playbin.set_property("uri", file_uri)
         self._playbin.no_more_pads()
 
-        # TODO: Message is no longer a property: Check if required
-        # self._level.set_property('message', True)
         fakesink.set_property("sync", False)
 
         state_return = self._playbin.set_state(Gst.State.PLAYING)
@@ -121,7 +117,8 @@ class AudioAnalyzer:
         assert self._playbin is not None
 
         if message.type == Gst.MessageType.EOS:
-            self._samples_callback(self._samples)
+            if self._samples_callback is not None:
+                self._samples_callback(self._samples)
             self._playbin.set_state(Gst.State.NULL)
             return
 
@@ -135,6 +132,13 @@ class AudioAnalyzer:
                     assert self._duration is not None
                     self._duration_callback(float(self._duration))
                     self._duration_updated = True
+
+                    if self._samples_callback is None:
+                        self._playbin.set_state(Gst.State.NULL)
+                        return
+                return
+
+        if self._samples_callback is None:
             return
 
         if message.src is self._level:
