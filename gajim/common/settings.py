@@ -784,7 +784,8 @@ class Settings:
             if context is None:
                 # If there is no disco info available
                 # to determine the context assume public
-                log.warning('Unable to determine context for: %s', jid)
+                if contact.is_joined:
+                    log.warning('Unable to determine context for: %s', jid)
                 context = 'public'
 
             default = ACCOUNT_SETTINGS['group_chat'][setting]
@@ -856,7 +857,8 @@ class Settings:
                 if context is None:
                     # If there is no disco info available
                     # to determine the context assume public
-                    log.warning('Unable to determine context for: %s', jid)
+                    if contact.is_joined:
+                        log.warning('Unable to determine context for: %s', jid)
                     context = 'public'
 
             default_store = APP_SETTINGS
