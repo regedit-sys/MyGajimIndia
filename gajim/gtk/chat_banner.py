@@ -16,7 +16,6 @@ from gajim.common.const import AvatarSize
 from gajim.common.const import SimpleClientState
 from gajim.common.const import XmppUriQuery
 from gajim.common.events import AccountEnabled
-from gajim.common.events import BookmarksReceived
 from gajim.common.events import MessageReceived
 from gajim.common.ged import EventHelper
 from gajim.common.helpers import generate_qr_code
@@ -110,7 +109,6 @@ class ChatBanner(Gtk.Box, EventHelper, SignalManager):
             self.register_events(
                 [
                     ("message-received", ged.GUI2, self._on_message_received),
-                    ("bookmarks-received", ged.GUI2, self._on_bookmarks_received),
                     ("account-enabled", ged.GUI2, self._on_account_changed),
                     ("account-disabled", ged.GUI2, self._on_account_changed),
                 ]
@@ -148,6 +146,7 @@ class ChatBanner(Gtk.Box, EventHelper, SignalManager):
                 {
                     "room-voice-request": self._on_room_voice_request,
                     "disco-info-update": self._on_disco_info_update,
+                    "name-change": self._on_name_change,
                 }
             )
 
@@ -215,18 +214,13 @@ class ChatBanner(Gtk.Box, EventHelper, SignalManager):
     def _on_user_avatar_update(self, *args: Any) -> None:
         self._update_avatar()
 
-    def _on_bookmarks_received(self, _event: BookmarksReceived) -> None:
-        if not isinstance(self._contact, GroupchatContact):
-            return
-
-        self._update_name_label()
-
     def _on_disco_info_update(
         self, _contact: GroupchatContact, _signal_name: str
     ) -> None:
-
-        self._update_name_label()
         self._update_description_label()
+
+    def _on_name_change(self, *_args: Any) -> None:
+        self._update_name_label()
 
     def _on_account_changed(self, event: AccountEnabled) -> None:
         self._update_account_badge()

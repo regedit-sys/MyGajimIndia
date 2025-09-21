@@ -27,7 +27,6 @@ from gajim.common.i18n import _
 from gajim.common.modules.contacts import BareContact
 from gajim.common.modules.contacts import GroupchatContact
 from gajim.common.modules.contacts import ResourceContact
-from gajim.common.util.muc import get_groupchat_name
 from gajim.common.util.user_strings import get_uf_relative_time
 from gajim.plugins.manifest import PluginManifest
 from gajim.plugins.repository import PluginRepository
@@ -655,10 +654,9 @@ class MucInvitationDeclined(ActivityListItem[events.MucDecline]):
         assert not isinstance(contact, ResourceContact)
         texture = contact.get_avatar(AvatarSize.ROSTER, scale)
 
-        muc_name = get_groupchat_name(client, event.muc)
         subject = _("%(contact)s declined your invitation to %(chat)s") % {
             "contact": contact.name,
-            "chat": muc_name,
+            "chat": contact.name,
         }
         if event.reason is not None:
             subject = f"{subject} ({event.reason})"

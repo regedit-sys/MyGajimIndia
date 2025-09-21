@@ -48,7 +48,6 @@ from gajim.common.structs import MUCPresenceData
 from gajim.common.structs import PresenceData
 from gajim.common.structs import UNKNOWN_MUC_PRESENCE
 from gajim.common.structs import UNKNOWN_PRESENCE
-from gajim.common.util.muc import get_groupchat_name
 from gajim.common.util.user_strings import chatstate_to_string
 
 
@@ -839,8 +838,8 @@ class GroupchatContact(CommonContact):
 
     @property
     def name(self) -> str:
-        client = app.get_client(self._account)
-        return get_groupchat_name(client, self._jid)
+        return app.storage.cache.get_muc(self._account, self._jid, 'name') \
+            or self._jid.localpart
 
     @property
     def original_name(self) -> str:

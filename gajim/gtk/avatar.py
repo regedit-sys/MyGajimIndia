@@ -28,7 +28,6 @@ from gajim.common.modules.contacts import BareContact
 from gajim.common.util.classes import Singleton
 from gajim.common.util.image import get_pixbuf_from_file
 from gajim.common.util.image import scale_with_ratio
-from gajim.common.util.muc import get_groupchat_name
 from gajim.common.util.status import get_client_status
 from gajim.common.util.status import get_global_show
 
@@ -528,7 +527,7 @@ class AvatarStorage(metaclass=Singleton):
         client = app.get_client(account)
         contact = client.get_module("Contacts").get_bare_contact(jid)
 
-        name = get_groupchat_name(client, jid)
+        name = contact.name
         color = get_contact_color(contact)
         letter = generate_avatar_letter(name)
         surface = generate_default_avatar(letter, color, size, scale, style)

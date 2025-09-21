@@ -23,7 +23,6 @@ from gajim.common.const import XmppUriQuery
 from gajim.common.i18n import _
 from gajim.common.i18n import p_
 from gajim.common.modules.contacts import GroupchatContact
-from gajim.common.util.muc import get_groupchat_name
 from gajim.common.util.text import make_href_markup
 from gajim.common.util.uri import open_uri
 
@@ -212,11 +211,11 @@ class GroupChatInfoScrolled(Gtk.ScrolledWindow, SignalManager):
         else:
             client = app.get_client(self._account)
             assert info.jid is not None
-            name = get_groupchat_name(client, info.jid)
             contact = client.get_module("Contacts").get_contact(
                 info.jid, groupchat=True
             )
             assert isinstance(contact, GroupchatContact)
+            name = contact.name
             texture = contact.get_avatar(AvatarSize.GROUP_INFO, self.get_scale_factor())
             self._ui.avatar_image.set_pixel_size(AvatarSize.GROUP_INFO)
             self._ui.avatar_image.set_from_paintable(texture)

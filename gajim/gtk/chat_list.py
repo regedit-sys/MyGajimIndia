@@ -92,7 +92,6 @@ class ChatList(Gtk.ListBox, EventHelper, SignalManager):
             [
                 ("account-enabled", ged.GUI2, self._on_account_changed),
                 ("account-disabled", ged.GUI2, self._on_account_changed),
-                ("bookmarks-received", ged.GUI1, self._on_bookmarks_received),
             ]
         )
 
@@ -682,7 +681,3 @@ class ChatList(Gtk.ListBox, EventHelper, SignalManager):
     def _on_account_changed(self, *args: Any) -> None:
         for row in self._iterate_rows():
             row.update_account_identifier()
-
-    def _on_bookmarks_received(self, _event: events.BookmarksReceived) -> None:
-        for row in self._iterate_rows():
-            row.update_name()

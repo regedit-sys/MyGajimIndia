@@ -23,7 +23,6 @@ from gi.repository import GLib
 from nbxmpp.const import Affiliation
 from nbxmpp.const import PresenceType
 from nbxmpp.errors import is_error
-from nbxmpp.errors import StanzaError
 from nbxmpp.modules.omemo import create_omemo_message
 from nbxmpp.modules.omemo import get_key_transport_message
 from nbxmpp.namespaces import Namespace
@@ -37,7 +36,6 @@ from nbxmpp.structs import MessageProperties
 from nbxmpp.structs import OMEMOMessage
 from nbxmpp.structs import PresenceProperties
 from nbxmpp.structs import StanzaHandler
-from nbxmpp.task import Task
 from omemo_dr.aes import aes_encrypt_file
 from omemo_dr.const import OMEMOTrust
 from omemo_dr.exceptions import DecryptionFailed
@@ -171,17 +169,6 @@ class OMEMO(BaseModule):
 
         # Event is triggert on every join, avoid multiple connects
         contact.disconnect_all_from_obj(self)
-        contact.connect('room-joined', self._on_room_joined)
-
-    def _on_room_joined(self,
-                        contact: GroupchatContact,
-                        _signal_name: str
-                        ) -> None:
-
-        jid = str(contact.jid)
-        self._check_if_omemo_capable(jid)
-        if self._is_omemo_groupchat(jid):
-            self._get_affiliation_list(jid)
 
     def _on_republish_bundle(self,
                              _session: OMEMOSessionManager,
@@ -491,23 +478,14 @@ class OMEMO(BaseModule):
                 self._log.info('%s not in roster, query devicelist...', jid)
                 self._request_device_list_ttl(jid)
 
-    def _get_affiliation_list(self, room_jid: str) -> None:
-        for affiliation in ('owner', 'admin', 'member'):
-            self._nbxmpp('MUC').get_affiliation(
-                room_jid,
-                affiliation,
-                callback=self._on_affiliations_received,
-                user_data=room_jid)
-
-    def _on_affiliations_received(self, task: Task) -> None:
-        room_jid = task.get_user_data()
-        try:
-            result = task.finish()
-        except StanzaError as error:
-            self._log.info('Affiliation request failed: %s', error)
+    def on_affiliations_received(self,
+                                 room_jid: JID | str,
+                                 result: AffiliationResult) -> None:
+        room_jid = str(room_jid)
+        self._check_if_omemo_capable(room_jid)
+        if not self._is_omemo_groupchat(room_jid):
             return
 
-        assert isinstance(result, AffiliationResult)
         for user_jid in result.users:
             jid = str(user_jid)
             self.backend.add_group_member(room_jid, jid)
