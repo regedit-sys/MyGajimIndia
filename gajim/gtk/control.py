@@ -421,7 +421,8 @@ class ChatControl(EventHelper):
         if not self._is_event_processable(event):
             return
 
-        self._scrolled_view.show_error(event.message_id, event.error)
+        if not self._scrolled_view.show_error(event.message_id, event.error):
+            self.add_info_message(str(event.error))
 
     def _on_call_stopped(self, event: events.CallStopped) -> None:
         if not self._is_event_processable(event):

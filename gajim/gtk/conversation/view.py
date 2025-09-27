@@ -838,10 +838,12 @@ class ConversationView(Gtk.ScrolledWindow):
         message_row.set_receipt(id_)
         self._check_for_merge(message_row)
 
-    def show_error(self, id_: str, error: StanzaError) -> None:
+    def show_error(self, id_: str, error: StanzaError) -> bool:
         message_row = self._get_row_by_message_id(id_)
         if message_row is not None:
             message_row.set_error(id_, to_user_string(error))
+            return True
+        return False
 
     def _on_contact_setting_changed(
         self, value: Any, setting: str, _account: str | None, _jid: JID | None
