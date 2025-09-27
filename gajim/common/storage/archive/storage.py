@@ -17,6 +17,7 @@ from collections.abc import Iterator
 from collections.abc import Sequence
 from datetime import datetime
 from datetime import timedelta
+from datetime import UTC
 from pathlib import Path
 
 import sqlalchemy as sa
@@ -29,6 +30,7 @@ from sqlalchemy import update
 from sqlalchemy.dialects.sqlite import insert
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import aliased
 from sqlalchemy.orm import contains_eager
 from sqlalchemy.orm import joinedload
 from sqlalchemy.orm import Session
@@ -43,12 +45,14 @@ from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
 from gajim.common.storage.archive.models import Account
 from gajim.common.storage.archive.models import Base
+from gajim.common.storage.archive.models import DisplayedMarker
 from gajim.common.storage.archive.models import MAMArchiveState
 from gajim.common.storage.archive.models import Message
 from gajim.common.storage.archive.models import MessageError
 from gajim.common.storage.archive.models import Moderation
 from gajim.common.storage.archive.models import Occupant
 from gajim.common.storage.archive.models import Reaction
+from gajim.common.storage.archive.models import Receipt
 from gajim.common.storage.archive.models import Remote
 from gajim.common.storage.archive.models import Retraction
 from gajim.common.storage.archive.models import Thread
@@ -1118,6 +1122,67 @@ class MessageArchiveStorage(AlchemyStorage):
         session.execute(delete(Message))
 
         log.info('Removed all chat history')
+
+    @with_session
+    @timeit
+    def remove_all_public_history(self, session: Session, days: int=30) -> None:
+        '''
+        Remove all messages for all accounts
+        '''
+
+        stmt = (
+            select(Remote.jid, Remote.pk)
+            .select_from(Message)
+            .join(Message.remote)
+            .where(Message.type == 2)
+            .distinct()
+        )
+
+        cutoff = datetime.now(tz=UTC) - timedelta(days=days)
+        result = list(session.execute(stmt))
+        count = 0
+        # FIXME: SLOW
+        for jid, remote_pk in result:
+            disco_info = app.storage.cache.get_last_disco_info(jid)
+            if disco_info is None:
+                # FIXME: log debug
+                log.warning('No disco info for %s, assuming public', jid)
+            elif not disco_info.muc_is_public:
+                # FIXME: log debug
+                log.warning('Assuming %s is public', jid)
+                continue
+            for model in (
+                MessageError,
+                Moderation,
+                Retraction,
+                Reaction,
+                Message,
+                Receipt,
+                DisplayedMarker,
+            ):
+                result = session.execute(
+                    delete(model)
+                    .where(model.fk_remote_pk == remote_pk)
+                    .where(model.timestamp < cutoff)
+                )
+                count += result.rowcount
+
+        # FIXME: log debug
+        log.warning('Deleted %s rows', count)
+
+        message_alias = aliased(Message)
+        orphaned_thread_ids = (
+            select(Thread.pk)
+            .outerjoin(message_alias, Thread.pk == message_alias.fk_thread_pk)
+            .where(message_alias.fk_thread_pk.is_(None))
+        )
+
+        stmt = delete(Thread).where(Thread.pk.in_(orphaned_thread_ids))
+        result = session.execute(stmt)
+        # FIXME: log debug
+        log.warning('Deleted %s threads with no associated messages',
+                    result.rowcount)
+        session.commit()
 
     @with_session
     @timeit

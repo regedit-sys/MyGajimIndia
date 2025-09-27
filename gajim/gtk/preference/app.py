@@ -1036,6 +1036,24 @@ class MiscellaneousGroup(GajimPreferencesGroup):
             ),
         )
 
+        settings.append(
+            Setting(
+                SettingKind.GENERIC,
+                _("Purge Public Chat History"),
+                SettingType.VALUE,
+                None,
+                desc=_(
+                    "This will purge locally stored chat history older than"
+                    " 30 days for public groups"
+                ),
+                props={
+                    "button-text": _("Purge"),
+                    "button-style": "destructive-action",
+                    "button-callback": self._on_purge_history_public_clicked,
+                },
+            ),
+        )
+
         for setting in settings:
             self.add_setting(setting)
 
@@ -1079,6 +1097,26 @@ class MiscellaneousGroup(GajimPreferencesGroup):
                 "Gajim will quit afterwards."
             ),
             confirm_label=_("_Purge"),
+            appearance="destructive",
+            callback=_on_response,
+        )
+
+    @staticmethod
+    def _on_purge_history_public_clicked(button: Gtk.Button) -> None:
+        def _on_response() -> None:
+            button.set_sensitive(False)
+            app.storage.archive.remove_all_public_history()
+            app.window.quit()
+
+        ConfirmationAlertDialog(
+            _("Purge public group chat history older than 30 days?"),
+            _(
+                "Do you really want to remove all chat messages from Gajim?\n"
+                "Warning: This can’t be undone!\n"
+                "Gajim may be unresponsive for a while and will quit "
+                "afterwards."
+            ),
+            confirm_label=_("_Purge public chat history"),
             appearance="destructive",
             callback=_on_response,
         )
