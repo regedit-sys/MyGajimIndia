@@ -4,6 +4,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import dataclasses
 import datetime as dt
 
@@ -40,6 +42,7 @@ from gajim.common.storage.archive import models as mod
 from gajim.common.storage.archive.const import ChatDirection
 from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
+from gajim.common.structs import OpenGraphData
 from gajim.common.structs import OutgoingMessage
 
 
@@ -224,6 +227,17 @@ class Message(BaseModule):
         if properties.correction is not None:
             correction_id = properties.correction.id
 
+        if properties.open_graph:
+            # Avoid storing empty values
+            og = {
+                url: cast(OpenGraphData,
+                          {k: cast(str, v)
+                           for k, v in dataclasses.asdict(og).items() if v})
+                for url, og in properties.open_graph.items()
+            }
+        else:
+            og = None
+
         message_data = mod.Message(
             account_=self._account,
             remote_jid_=remote_jid,
@@ -243,6 +257,7 @@ class Message(BaseModule):
             security_label_=securitylabel_data,
             reply=reply,
             thread_id_=properties.thread,
+            open_graph=og,
         )
 
         try:
@@ -475,6 +490,7 @@ class Message(BaseModule):
             reply=reply,
             security_label_=securitylabel_data,
             occupant_=occupant,
+            # TODO: add open graph data if we ever add outgoing support
         )
 
         pk = app.storage.archive.insert_object(message_data)

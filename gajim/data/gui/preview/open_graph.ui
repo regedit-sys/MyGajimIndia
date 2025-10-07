@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="OpenGraphPreviewWidget" parent="GtkBox">
+    <property name="width-request">160</property>
+    <property name="orientation">horizontal</property>
+    <child>
+      <object class="GtkButton" id="_image_button">
+        <property name="focusable">yes</property>
+        <property name="halign">center</property>
+        <property name="action-name" translatable="yes">app.open-link</property>
+        <property name="action-target">''</property>
+        <child>
+          <object class="GtkImage">
+            <property name="icon-name">link-symbolic</property>
+            <property name="pixel-size">24</property>
+            <style>
+              <class name="preview-image"/>
+            </style>
+          </object>
+        </child>
+        <style>
+          <class name="preview-image-button"/>
+          <class name="me-9"/>
+        </style>
+      </object>
+    </child>
+    <child>
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="valign">center</property>
+        <child>
+          <object class="GtkLabel" id="_title_label">
+            <property name="focusable">yes</property>
+            <property name="selectable">yes</property>
+            <property name="halign">start</property>
+            <property name="ellipsize">end</property>
+            <style>
+              <class name="bold"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="_description_label">
+            <property name="focusable">yes</property>
+            <property name="selectable">yes</property>
+            <property name="halign">start</property>
+            <property name="ellipsize">end</property>
+            <style>
+              <class name="dimmed"/>
+              <class name="small-label"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </child>
+    <style>
+      <class name="preview-box"/>
+    </style>
+  </template>
+</interface>

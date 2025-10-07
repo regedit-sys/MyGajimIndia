@@ -36,6 +36,7 @@ from gajim.common.storage.base import JSONType
 from gajim.common.storage.base import StrValueMissingType
 from gajim.common.storage.base import VALUE_MISSING
 from gajim.common.storage.base import ValueMissingT
+from gajim.common.structs import OpenGraphData
 
 
 class Base(DeclarativeBase):
@@ -732,6 +733,9 @@ class Message(MappedAsDataclass, Base, UtilMixin, kw_only=True):
     )
 
     correction_id: Mapped[str | None] = mapped_column(default=None)
+
+    open_graph: Mapped[dict[str, OpenGraphData] | None] = mapped_column(
+        JSONType, default=None)
 
     corrections: Mapped[list[Message]] = relationship(
         lazy="selectin",

@@ -305,6 +305,14 @@ class Migration:
 
     def _v14(self) -> None:
         statements = [
+            ('ALTER TABLE message ADD COLUMN "open_graph" TEXT',
+             'duplicate column'),
+            ('PRAGMA user_version=14', None)
+        ]
+        self._execute_multiple_with_error(statements)
+
+    def _v14(self) -> None:
+        statements = [
             (
                 "CREATE INDEX IF NOT EXISTS idx_displayed_marker_last ON displayed_marker "
                 "(fk_remote_pk, fk_account_pk, timestamp DESC)"
