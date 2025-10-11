@@ -19,7 +19,7 @@ from gajim.common.storage.archive.models import Message
 from gajim.common.storage.archive.storage import MessageArchiveStorage
 
 
-class OpengraphTest(unittest.TestCase):
+class MessagesTest(unittest.TestCase):
     def setUp(self) -> None:
         self._archive = MessageArchiveStorage(in_memory=True)
         self._archive.init()

@@ -531,7 +531,7 @@ class JSONType(sa.types.TypeDecorator[Any]):
             return json.dumps(value)
         return value
 
-    def process_result_value(self, value: str | None, dialect: Any) -> dict[str, Any] | None:
+    def process_result_value(self, value: str | None, dialect: Any):
         if value is not None:
             return json.loads(value)
         return value
