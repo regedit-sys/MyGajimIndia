@@ -213,11 +213,8 @@ class MessageRow(BaseRow):
 
         box.append(self._message_widget)
 
-        if message.open_graph:
-            for url, og_data in message.open_graph.items():
-                if not any((og_data.get("title"), og_data.get("description"))):
-                    continue
-                box.append(OpenGraphPreviewWidget(url, og_data))
+        for og in message.og:
+            box.append(OpenGraphPreviewWidget(og))
 
         self._bottom_box.append(box)
 

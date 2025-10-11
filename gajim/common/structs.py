@@ -5,8 +5,6 @@
 from __future__ import annotations
 
 from typing import Any
-from typing import NotRequired
-from typing import TypedDict
 from typing import TypeVar
 
 import base64
@@ -321,14 +319,3 @@ class ReplyData:
     fallback_start: int
     fallback_end: int
     fallback_text: str
-
-
-class OpenGraphData(TypedDict):
-    title: NotRequired[str | None]
-    description: NotRequired[str | None]
-    url: NotRequired[str | None]
-    image: NotRequired[str | None]
-    type: NotRequired[str | None]
-    site_name: NotRequired[str | None]
-    audio: NotRequired[str | None]
-    video: NotRequired[str | None]

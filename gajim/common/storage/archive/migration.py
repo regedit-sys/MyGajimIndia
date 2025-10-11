@@ -304,12 +304,8 @@ class Migration:
         self._execute_multiple_with_error(statements)
 
     def _v14(self) -> None:
-        statements = [
-            ('ALTER TABLE message ADD COLUMN "open_graph" TEXT',
-             'duplicate column'),
-            ('PRAGMA user_version=14', None)
-        ]
-        self._execute_multiple_with_error(statements)
+        mod.Base.metadata.create_all(self._engine)
+        self._execute_multiple(['PRAGMA user_version=14'])
 
     def _v14(self) -> None:
         statements = [

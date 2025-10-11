@@ -4,8 +4,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 import dataclasses
 import datetime as dt
 
@@ -35,6 +33,7 @@ from gajim.common.modules.message_util import get_chat_type_and_direction
 from gajim.common.modules.message_util import get_eme_message
 from gajim.common.modules.message_util import get_message_timestamp
 from gajim.common.modules.message_util import get_occupant_info
+from gajim.common.modules.message_util import get_open_graph_data
 from gajim.common.modules.message_util import get_reply
 from gajim.common.modules.message_util import get_security_label
 from gajim.common.modules.misc import parse_oob
@@ -42,7 +41,6 @@ from gajim.common.storage.archive import models as mod
 from gajim.common.storage.archive.const import ChatDirection
 from gajim.common.storage.archive.const import MessageState
 from gajim.common.storage.archive.const import MessageType
-from gajim.common.structs import OpenGraphData
 from gajim.common.structs import OutgoingMessage
 
 
@@ -227,16 +225,7 @@ class Message(BaseModule):
         if properties.correction is not None:
             correction_id = properties.correction.id
 
-        if properties.open_graph:
-            # Avoid storing empty values
-            og = {
-                url: cast(OpenGraphData,
-                          {k: cast(str, v)
-                           for k, v in dataclasses.asdict(og).items() if v})
-                for url, og in properties.open_graph.items()
-            }
-        else:
-            og = None
+        og_data = get_open_graph_data(properties.open_graph)
 
         message_data = mod.Message(
             account_=self._account,
@@ -257,7 +246,7 @@ class Message(BaseModule):
             security_label_=securitylabel_data,
             reply=reply,
             thread_id_=properties.thread,
-            open_graph=og,
+            og=og_data,
         )
 
         try:

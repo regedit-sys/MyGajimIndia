@@ -8,8 +8,8 @@ from gi.repository import Gdk
 from gi.repository import GLib
 from gi.repository import Gtk
 
+import gajim.common.storage.archive.models as mod
 from gajim.common.i18n import _
-from gajim.common.structs import OpenGraphData
 
 from gajim.gtk.menus import get_preview_menu
 from gajim.gtk.util.misc import get_ui_string
@@ -25,14 +25,14 @@ class OpenGraphPreviewWidget(Gtk.Box):
     _title_label: Gtk.Label = Gtk.Template.Child()
     _description_label: Gtk.Label = Gtk.Template.Child()
 
-    def __init__(self, uri: str, og_data: OpenGraphData) -> None:
+    def __init__(self, og_data: mod.OpenGraph) -> None:
         Gtk.Box.__init__(self)
 
         # TODO: use canonical URL instead?
-        self._uri = uri
-        if title := og_data.get("title"):
-            self._title_label.set_text(title)
-        if description := og_data.get("description"):
+        self._uri = og_data.url
+        self._title_label.set_text(og_data.title)
+
+        if description := og_data.description:
             self._description_label.set_text(description)
         else:
             self._description_label.set_visible(False)

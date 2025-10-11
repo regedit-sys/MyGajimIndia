@@ -9,7 +9,6 @@ from typing import cast
 from typing import Concatenate
 from typing import ParamSpec
 from typing import TypeVar
-from typing import Union
 
 import json
 import logging
@@ -523,20 +522,16 @@ class EpochTimestampType(sa.types.TypeDecorator[Any]):
         return datetime.fromtimestamp(value, UTC)
 
 
-JSONSerializableDict = dict[str, Union[float, str, "JSONSerializableDict"]]
-JSONSerializable = JSONSerializableDict | list[JSONSerializableDict] | None
-
-
 class JSONType(sa.types.TypeDecorator[Any]):
     impl = sa.types.TEXT
     cache_ok = True
 
-    def process_bind_param(self, value: JSONSerializable, dialect: Any):
+    def process_bind_param(self, value: dict[str, Any] | None, dialect: Any):
         if value is not None:
             return json.dumps(value)
         return value
 
-    def process_result_value(self, value: str | None, dialect: Any) -> JSONSerializable:
+    def process_result_value(self, value: str | None, dialect: Any) -> dict[str, Any] | None:
         if value is not None:
             return json.loads(value)
         return value
