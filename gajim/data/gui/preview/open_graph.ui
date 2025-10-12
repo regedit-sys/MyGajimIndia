@@ -2,26 +2,15 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
   <template class="OpenGraphPreviewWidget" parent="GtkBox">
-    <property name="width-request">160</property>
+    <property name="spacing">12</property>
     <property name="orientation">horizontal</property>
     <child>
-      <object class="GtkButton" id="_image_button">
-        <property name="focusable">yes</property>
+      <object class="GtkImage">
         <property name="halign">center</property>
-        <property name="action-name" translatable="yes">app.open-link</property>
-        <property name="action-target">''</property>
-        <child>
-          <object class="GtkImage">
-            <property name="icon-name">link-symbolic</property>
-            <property name="pixel-size">24</property>
-            <style>
-              <class name="preview-image"/>
-            </style>
-          </object>
-        </child>
+        <property name="icon-name">lucide-square-arrow-out-up-right-symbolic</property>
+        <property name="pixel-size">20</property>
         <style>
-          <class name="preview-image-button"/>
-          <class name="me-9"/>
+          <class name="px-9"/>
         </style>
       </object>
     </child>
@@ -31,8 +20,6 @@
         <property name="valign">center</property>
         <child>
           <object class="GtkLabel" id="_title_label">
-            <property name="focusable">yes</property>
-            <property name="selectable">yes</property>
             <property name="halign">start</property>
             <property name="ellipsize">end</property>
             <style>
@@ -42,8 +29,6 @@
         </child>
         <child>
           <object class="GtkLabel" id="_description_label">
-            <property name="focusable">yes</property>
-            <property name="selectable">yes</property>
             <property name="halign">start</property>
             <property name="ellipsize">end</property>
             <style>

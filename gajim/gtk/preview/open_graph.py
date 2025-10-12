@@ -9,6 +9,7 @@ from gi.repository import GLib
 from gi.repository import Gtk
 
 import gajim.common.storage.archive.models as mod
+from gajim.common import app
 from gajim.common.i18n import _
 
 from gajim.gtk.menus import get_preview_menu
@@ -21,12 +22,12 @@ class OpenGraphPreviewWidget(Gtk.Box):
 
     __gtype_name__ = "OpenGraphPreviewWidget"
 
-    _image_button: Gtk.Button = Gtk.Template.Child()
     _title_label: Gtk.Label = Gtk.Template.Child()
     _description_label: Gtk.Label = Gtk.Template.Child()
 
     def __init__(self, og_data: mod.OpenGraph) -> None:
         Gtk.Box.__init__(self)
+        self.set_cursor(Gdk.Cursor.new_from_name("pointer"))
 
         # TODO: use canonical URL instead?
         self._uri = og_data.url
@@ -37,15 +38,28 @@ class OpenGraphPreviewWidget(Gtk.Box):
         else:
             self._description_label.set_visible(False)
 
-        self._image_button.set_tooltip_text(_("Open %s") % self._uri)
-        self._image_button.set_action_target_value(GLib.Variant("s", self._uri))
+        self.set_tooltip_text(_("Open %s") % self._uri)
 
         self._menu_popover = GajimPopover(None)
         self.append(self._menu_popover)
 
+        gesture_primary_click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
+        gesture_primary_click.connect("pressed", self._on_button_pressed)
+        self.add_controller(gesture_primary_click)
+
         gesture_secondary_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
         gesture_secondary_click.connect("pressed", self._on_preview_clicked)
         self.add_controller(gesture_secondary_click)
+
+    def _on_button_pressed(
+        self,
+        _gesture_click: Gtk.GestureClick,
+        _n_press: int,
+        x: float,
+        y: float,
+    ) -> int:
+        app.app.activate_action("open-link", GLib.Variant("s", self._uri))
+        return Gdk.EVENT_STOP
 
     def _on_preview_clicked(
         self,
