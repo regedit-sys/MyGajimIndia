@@ -14,6 +14,7 @@ from gajim.common import app
 from gajim.common import types
 from gajim.common.const import CONSONANTS
 from gajim.common.const import VOWELS
+from gajim.common.i18n import p_
 
 
 def is_affiliation_change_allowed(
@@ -146,20 +147,6 @@ def message_needs_highlight(text: str, nickname: str, own_jid: str) -> bool:
     return False
 
 
-def get_groupchat_name(client: types.Client, jid: JID) -> str:
-    name = client.get_module('Bookmarks').get_name_from_bookmark(jid)
-    if name:
-        return name
-
-    disco_info = app.storage.cache.get_last_disco_info(jid)
-    if disco_info is not None:
-        if disco_info.muc_name:
-            return disco_info.muc_name
-
-    assert jid.localpart is not None
-    return jid.localpart
-
-
 def get_group_chat_nick(account: str, room_jid: JID | str) -> str:
     client = app.get_client(account)
 
@@ -169,3 +156,15 @@ def get_group_chat_nick(account: str, room_jid: JID | str) -> str:
             return bookmark.nick
 
     return app.nicks[account]
+
+
+def format_private_group_name(nicks: list[str], limit: int = 5) -> str:
+    if len(nicks) == 1:
+        return p_('Group chat name', '%(nickname)s and me') % {'nickname': nicks[0]}
+    if len(nicks) <= limit + 1:
+        # it makes no sense to write ", 1 other" instead of the last nick
+        return ', '.join(sorted(nicks))
+    else:
+        return ', '.join(sorted(nicks)[:limit]) \
+            + p_('Group chat name', ', %(number of participants)s others') \
+              % {'number of participants': (len(nicks) - limit)}

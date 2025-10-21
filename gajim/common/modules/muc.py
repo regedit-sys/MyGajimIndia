@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 from typing import Any
+from typing import cast
 
 import logging
 import time
@@ -25,6 +26,7 @@ from nbxmpp.namespaces import Namespace
 from nbxmpp.protocol import JID
 from nbxmpp.protocol import Message
 from nbxmpp.protocol import Presence
+from nbxmpp.structs import AffiliationResult
 from nbxmpp.structs import CommonError
 from nbxmpp.structs import CommonResult
 from nbxmpp.structs import DiscoInfo
@@ -53,6 +55,7 @@ from gajim.common.modules.contacts import GroupchatParticipant
 from gajim.common.structs import MUCData
 from gajim.common.structs import MUCPresenceData
 from gajim.common.util.datetime import utc_now
+from gajim.common.util.muc import format_private_group_name
 from gajim.common.util.muc import get_default_muc_config
 from gajim.common.util.muc import get_group_chat_nick
 
@@ -320,6 +323,7 @@ class MUC(BaseModule):
             self._log.warning('MUC Data not found, join aborted')
             return
         self._join(muc_data)
+        self.update_groupchat_name(result.info.jid)
 
     def _join(self, muc_data: MUCData) -> None:
         presence = self._con.get_module('Presence').get_presence(
@@ -763,7 +767,13 @@ class MUC(BaseModule):
 
         if occupant.affiliation != presence.affiliation:
             assert properties.muc_user is not None
-
+            muc_data = self._mucs.get(properties.muc_jid)
+            assert muc_data is not None
+            muc_data.set_affiliation(
+                properties.muc_user.jid,
+                presence.affiliation,
+            )
+            self.update_groupchat_name(properties.muc_jid)
             event = events.MUCUserAffiliationChanged(
                 timestamp=timestamp,
                 is_self=properties.is_muc_self_presence,
@@ -853,6 +863,13 @@ class MUC(BaseModule):
                 nick = str(properties.muc_user.jid)
 
         assert properties.muc_user.affiliation is not None
+        muc_data = self._mucs.get(properties.muc_jid)
+        if muc_data is not None:
+            muc_data.set_affiliation(
+                properties.muc_user.jid,
+                properties.muc_user.affiliation,
+            )
+            self.update_groupchat_name(properties.muc_jid)
         event = events.MUCAffiliationChanged(
             timestamp=utc_now(),
             nick=nick,
@@ -972,6 +989,82 @@ class MUC(BaseModule):
         if disco_info.has_mam_2:
             self._con.get_module('MAM').request_archive_on_muc_join(
                 muc_data.jid)
+        if disco_info.muc_is_members_only and disco_info.muc_is_nonanonymous:
+            muc_data.affiliations.clear()
+            for affiliation in ("owner", "admin", "member"):
+                self.get_affiliation(
+                    muc_data.jid,
+                    affiliation,
+                    callback=self._on_affiliations_received,
+                    user_data=affiliation,
+                )
+
+    def _on_affiliations_received(self, task: Task) -> None:
+        # this is called only on joining a MUC, 3 times
+        affiliation = task.get_user_data()
+        try:
+            result = cast(AffiliationResult, task.finish())
+        except StanzaError as error:
+            log.info(
+                "Error while requesting %s affiliations: %s",
+                affiliation,
+                error.condition,
+            )
+            return
+
+        self._con.get_module('OMEMO').on_affiliations_received(result.jid,
+                                                               result)
+        muc_data = self._mucs.get(result.jid)
+        assert muc_data is not None
+        for user_jid in result.users:
+            muc_data.affiliations[user_jid] = affiliation
+        self.update_groupchat_name(result.jid)
+
+    def _calc_name(self, jid: JID) -> str:
+        name = self._con.get_module('Bookmarks').get_name_from_bookmark(jid)
+        if name:
+            return name
+
+        disco_info = app.storage.cache.get_last_disco_info(jid)
+        if disco_info is None:
+            return jid.localpart
+
+        disco_name = disco_info.muc_room_name or disco_info.muc_identity_name
+        if disco_name:
+            return disco_name
+
+        if disco_info.muc_is_members_only and disco_info.muc_is_nonanonymous:
+            return self._calc_private_group_name(jid)
+
+        return jid.localpart
+
+    def _calc_private_group_name(self, jid: JID) -> str:
+        muc_data = self._mucs.get(jid)
+        if muc_data is None:
+            return jid.localpart
+        self._log.debug("Calculating private group name")
+        nicknames: list[str] = []
+        me = self._client.get_own_jid().new_as_bare()
+        for user_jid in muc_data.affiliations:
+            if user_jid == me:
+                continue
+            contact = self._get_contact(user_jid)
+            if contact is None:
+                nicknames.append(jid.localpart)
+            else:
+                nicknames.append(contact.name)
+        if len(nicknames) == 0:
+            return jid.localpart
+        return format_private_group_name(nicknames)
+
+    def update_groupchat_name(self, jid: JID) -> None:
+        room = self._get_contact(jid, groupchat=True)
+        old = room.name
+        new = self._calc_name(jid)
+        if old == new:
+            return
+        app.storage.cache.set_muc(self._con.account, jid, 'name', new)
+        room.notify('name-change', new)
 
     def request_voice(self, jid: JID) -> None:
         message_id = self._nbxmpp("MUC").request_voice(jid)

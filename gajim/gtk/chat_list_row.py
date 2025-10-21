@@ -31,7 +31,6 @@ from gajim.common.storage.archive.const import ChatDirection
 from gajim.common.storage.archive.const import MessageType
 from gajim.common.storage.draft import DraftStorage
 from gajim.common.types import ChatContactT
-from gajim.common.util.muc import get_groupchat_name
 from gajim.common.util.muc import message_needs_highlight
 from gajim.common.util.preview import get_preview_data
 from gajim.common.util.user_strings import get_moderation_text
@@ -333,8 +332,8 @@ class ChatListRow(Gtk.ListBoxRow, SignalManager):
             self.contact, BareContact | GroupchatContact | GroupchatParticipant
         )
         if self.type == "pm":
-            client = app.get_client(self.account)
-            muc_name = get_groupchat_name(client, self.jid.new_as_bare())
+            assert isinstance(self.contact, GroupchatParticipant)
+            muc_name = self.contact.room.name
             self._ui.name_label.set_text(f"{self.contact.name} ({muc_name})")
             return
 
@@ -533,7 +532,7 @@ class ChatListRow(Gtk.ListBoxRow, SignalManager):
 
         elif isinstance(self.contact, GroupchatContact):
             self.contact.connect("avatar-update", self._on_avatar_update)
-            self.contact.connect("disco-info-update", self._on_disco_info_update)
+            self.contact.connect("name-change", self._on_name_change)
             self.contact.connect("state-changed", self._on_muc_state_changed)
             self.contact.connect("mam-sync-started", self._on_mam_sync_changed)
             self.contact.connect("mam-sync-finished", self._on_mam_sync_changed)
@@ -560,14 +559,14 @@ class ChatListRow(Gtk.ListBoxRow, SignalManager):
     def _on_avatar_update(self, _contact: ChatContactT, _signal_name: str) -> None:
         self.update_avatar()
 
-    def _on_disco_info_update(self, _contact: ChatContactT, _signal_name: str) -> None:
-        self.update_name()
-
     def _on_client_state_changed(self, *args: Any) -> None:
         self._update_joined_state()
 
     def _on_muc_state_changed(self, *args: Any) -> None:
         self._update_joined_state()
+
+    def _on_name_change(self, *args: Any) -> None:
+        self.update_name()
 
     def _update_joined_state(self) -> None:
         self._reset_connection_icon()

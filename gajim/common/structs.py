@@ -19,6 +19,7 @@ from nbxmpp.const import Affiliation
 from nbxmpp.const import PresenceShow
 from nbxmpp.const import Role
 from nbxmpp.modules.dataforms import SimpleDataForm
+from nbxmpp.modules.muc.util import AffiliationT
 from nbxmpp.modules.security_labels import SecurityLabel
 from nbxmpp.protocol import JID
 from nbxmpp.protocol import Message
@@ -62,6 +63,7 @@ class MUCData:
         self.error_text: str | None = None
         self.subject: MucSubject | None = None
         self.last_subject_timestamp: float | None = None
+        self.affiliations: dict[JID, AffiliationT] = {}
 
     @property
     def jid(self) -> JID:
@@ -75,6 +77,15 @@ class MUCData:
     def config(self) -> dict[str, Any] | None:
         return self._config
 
+    def set_affiliation(self,
+                        jid: JID,
+                        affiliation: Affiliation | AffiliationT) -> None:
+        if isinstance(affiliation, Affiliation):
+            affiliation = affiliation.value
+        if affiliation in ("none", "outcast"):
+            self.affiliations.pop(jid, None)
+        else:
+            self.affiliations[jid] = affiliation
 
 @dataclass(slots=True)
 class OutgoingMessage:
