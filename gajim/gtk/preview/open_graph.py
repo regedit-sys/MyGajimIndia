@@ -22,8 +22,10 @@ class OpenGraphPreviewWidget(Gtk.Box):
 
     __gtype_name__ = "OpenGraphPreviewWidget"
 
+    _content_box: Gtk.Box = Gtk.Template.Child()
     _title_label: Gtk.Label = Gtk.Template.Child()
     _description_label: Gtk.Label = Gtk.Template.Child()
+    _close_button: Gtk.Button = Gtk.Template.Child()
 
     def __init__(self, og_data: mod.OpenGraph) -> None:
         Gtk.Box.__init__(self)
@@ -44,14 +46,16 @@ class OpenGraphPreviewWidget(Gtk.Box):
         self.append(self._menu_popover)
 
         gesture_primary_click = Gtk.GestureClick(button=Gdk.BUTTON_PRIMARY)
-        gesture_primary_click.connect("pressed", self._on_button_pressed)
-        self.add_controller(gesture_primary_click)
+        gesture_primary_click.connect("pressed", self._on_primary_clicked)
+        self._content_box.add_controller(gesture_primary_click)
 
         gesture_secondary_click = Gtk.GestureClick(button=Gdk.BUTTON_SECONDARY)
-        gesture_secondary_click.connect("pressed", self._on_preview_clicked)
-        self.add_controller(gesture_secondary_click)
+        gesture_secondary_click.connect("pressed", self._on_secondary_clicked)
+        self._content_box.add_controller(gesture_secondary_click)
 
-    def _on_button_pressed(
+        self._close_button.connect("clicked", self._on_close_clicked)
+
+    def _on_primary_clicked(
         self,
         _gesture_click: Gtk.GestureClick,
         _n_press: int,
@@ -61,7 +65,7 @@ class OpenGraphPreviewWidget(Gtk.Box):
         app.app.activate_action("open-link", GLib.Variant("s", self._uri))
         return Gdk.EVENT_STOP
 
-    def _on_preview_clicked(
+    def _on_secondary_clicked(
         self,
         _gesture_click: Gtk.GestureClick,
         _n_press: int,
@@ -73,3 +77,7 @@ class OpenGraphPreviewWidget(Gtk.Box):
         self._menu_popover.set_menu_model(menu)
         self._menu_popover.set_pointing_to_coord(x, y)
         self._menu_popover.popup()
+
+    def _on_close_clicked(self, _button: Gtk.Button) -> None:
+        # TODO
+        print("close")
