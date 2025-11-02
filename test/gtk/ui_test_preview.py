@@ -40,6 +40,8 @@ ACCOUNT = "me@example.org"
 PREVIEW_TYPES = {
     "geo: URI": "geo:50.3333,24.5555",
     "Image URL": "https://gajim.org/img/screenshots/server-info.png",
+    "GIF URL": "https://dev.gajim.org/-/project/30/uploads/e7b10752a0e72a165140e87e7d7189ab/gajim.gif",
+    "WebP URL": "https://dev.gajim.org/-/project/30/uploads/8050c1495bf4738261fdef8230e76c4a/gajim.webp",
     "Audio URL": "https://dev.gajim.org/gajim/gajim/-/wikis/uploads/dec966d89848453df07e0bd9b2ebc3d3/Gajim.ogg",
     "PDF URL": "https://www.rfc-editor.org/rfc/pdfrfc/rfc6120.txt.pdf",
 }
