@@ -54,6 +54,7 @@ from gajim.common.storage.archive.models import Message
 from gajim.common.storage.archive.models import MessageError
 from gajim.common.storage.archive.models import Moderation
 from gajim.common.storage.archive.models import Occupant
+from gajim.common.storage.archive.models import OpenGraph
 from gajim.common.storage.archive.models import Reaction
 from gajim.common.storage.archive.models import Receipt
 from gajim.common.storage.archive.models import Remote
@@ -1206,6 +1207,10 @@ class MessageArchiveStorage(AlchemyStorage):
         session.execute(delete(Account).where(Account.pk == fk_account_pk))
 
         self._account_pks.pop(account)
+
+    @with_session
+    def remove_og(self, session: Session, pk: int) -> None:
+        session.execute(delete(OpenGraph).where(OpenGraph.pk == pk))
 
     @with_session
     @timeit

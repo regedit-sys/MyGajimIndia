@@ -53,6 +53,7 @@ class OpenGraphPreviewWidget(Gtk.Box):
         self._content_box.add_controller(gesture_secondary_click)
 
         self._close_button.connect("clicked", self._on_close_clicked)
+        self._pk = og_data.pk
 
     def _on_primary_clicked(
         self,
@@ -79,3 +80,4 @@ class OpenGraphPreviewWidget(Gtk.Box):
 
     def _on_close_clicked(self, _button: Gtk.Button) -> None:
         self.get_parent().remove(self)
+        app.storage.archive.remove_og(self._pk)
