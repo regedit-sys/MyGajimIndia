@@ -31,7 +31,6 @@ class OpenGraphPreviewWidget(Gtk.Box):
         Gtk.Box.__init__(self)
         self.set_cursor(Gdk.Cursor.new_from_name("pointer"))
 
-        # TODO: use canonical URL instead?
         self._uri = og_data.url
         self._title_label.set_text(og_data.title)
 
@@ -79,5 +78,4 @@ class OpenGraphPreviewWidget(Gtk.Box):
         self._menu_popover.popup()
 
     def _on_close_clicked(self, _button: Gtk.Button) -> None:
-        # TODO
-        print("close")
+        self.get_parent().remove(self)
