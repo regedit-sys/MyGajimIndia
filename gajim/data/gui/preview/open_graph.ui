@@ -34,6 +34,7 @@
               <object class="GtkLabel" id="_description_label">
                 <property name="halign">start</property>
                 <property name="ellipsize">end</property>
+                <property name="lines">3</property>
                 <style>
                   <class name="dimmed"/>
                   <class name="small-label"/>
