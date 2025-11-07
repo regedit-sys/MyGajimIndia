@@ -36,6 +36,7 @@ from gajim.gtk.settings import GajimPreferencePage
 from gajim.gtk.settings import GajimPreferencesGroup
 from gajim.gtk.sidebar_switcher import SideBarMenuItem
 from gajim.gtk.util.misc import open_file
+from gajim.gtk.util.misc import redraw_message_rows
 from gajim.gtk.util.window import get_app_window
 from gajim.gtk.util.window import open_window
 
@@ -229,6 +230,14 @@ class ChatsGroup(GajimPreferencesGroup):
                 "print_status_in_chats",
                 desc=_('For example: "Julia is now online"'),
             ),
+            Setting(
+                SettingKind.SWITCH,
+                _("Enable link previews"),
+                SettingType.CONFIG,
+                "enable_link_preview_default",
+                desc=_("Display sender-generated link previews"),
+                callback=redraw_message_rows,
+            ),
         ]
 
         for setting in settings:
@@ -308,6 +317,14 @@ class GroupChatsGroup(GajimPreferencesGroup):
                     "button-style": "destructive-action",
                     "button-callback": self._reset_print_status,
                 },
+            ),
+            Setting(
+                SettingKind.SWITCH,
+                _("Enable link previews"),
+                SettingType.CONFIG,
+                "gc_enable_link_preview_default",
+                desc=_("Display sender-generated link previews"),
+                callback=redraw_message_rows,
             ),
         ]
 

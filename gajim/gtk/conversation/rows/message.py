@@ -108,7 +108,7 @@ class MessageRow(BaseRow):
         self._reactions_bar = ReactionsBar(self, self._contact)
         self.grid.attach(self._reactions_bar, 1, 2, 1, 1)
 
-        self._redraw_content()
+        self.redraw_content()
 
     def do_unroot(self) -> None:
         BaseRow.do_unroot(self)
@@ -135,7 +135,7 @@ class MessageRow(BaseRow):
             return None
         return self._message.occupant.id
 
-    def _redraw_content(self) -> None:
+    def redraw_content(self) -> None:
         self.set_merged(False)
         self.remove_css_class("retracted-message")
         self.remove_css_class("gajim-mention-highlight")
@@ -213,8 +213,21 @@ class MessageRow(BaseRow):
 
         box.append(self._message_widget)
 
-        for og in message.og:
-            box.append(OpenGraphPreviewWidget(og))
+        if self._contact.is_groupchat:
+            enable_link_preview = app.settings.get_group_chat_setting(
+                self._account,
+                self._contact.jid,
+                "enable_link_preview",
+            )
+        else:
+            enable_link_preview = app.settings.get_contact_setting(
+                self._account,
+                self._contact.jid,
+                "enable_link_preview",
+            )
+        if enable_link_preview:
+            for og in message.og:
+                box.append(OpenGraphPreviewWidget(og))
 
         self._bottom_box.append(box)
 
@@ -432,7 +445,7 @@ class MessageRow(BaseRow):
     def set_blocked(self, blocked: bool) -> None:
         if blocked != self._is_blocked:
             app.storage.archive.refresh(self._original_message, ["occupant"])
-            self._redraw_content()
+            self.redraw_content()
 
     def _set_receipt(self, value: bool) -> None:
         if self._is_retracted:
@@ -473,11 +486,11 @@ class MessageRow(BaseRow):
         app.storage.archive.refresh(
             self._original_message, ["corrections", "retraction", "moderation"]
         )
-        self._redraw_content()
+        self.redraw_content()
 
     def update_corrections(self) -> None:
         app.storage.archive.refresh(self._original_message, ["corrections"])
-        self._redraw_content()
+        self.redraw_content()
 
     def send_reaction(self, emoji: str, toggle: bool = True) -> None:
         """Adds or removes 'emoji' from this message's reactions and sends the result.

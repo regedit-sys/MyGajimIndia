@@ -438,3 +438,7 @@ def open_file(path: Path, *, show_in_folder: bool = False) -> None:
             launcher.launch(app.window)
     except Exception as error:
         log.warning("Unable to open file: %s", error)
+
+
+def redraw_message_rows(_value: bool, *_args: Any) -> None:
+    app.window.get_control().get_conversation_view().redraw_message_rows()

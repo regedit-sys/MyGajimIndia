@@ -1031,3 +1031,8 @@ class ConversationView(Gtk.ScrolledWindow):
             if value:
                 return
             self._remove_rows_by_type("muc-user-status")
+
+    def redraw_message_rows(self) -> None:
+        for row in self.iter_rows():
+            if isinstance(row, MessageRow):
+                row.redraw_content()
