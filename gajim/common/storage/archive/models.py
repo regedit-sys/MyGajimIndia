@@ -211,11 +211,11 @@ class OOB(MappedAsDataclass, Base, UtilMixin, kw_only=True):
 
 
 class OpenGraph(MappedAsDataclass, Base, UtilMixin, kw_only=True):
-    __tablename__ = 'opengraph'
+    __tablename__ = "opengraph"
 
     pk: Mapped[int] = mapped_column(init=False, primary_key=True)
     fk_message_pk: Mapped[int] = mapped_column(
-        ForeignKey('message.pk', ondelete='CASCADE'), init=False
+        ForeignKey("message.pk", ondelete="CASCADE"), init=False
     )
     url: Mapped[str]
     type: Mapped[str | None] = mapped_column(default=None)
@@ -885,9 +885,9 @@ class Message(MappedAsDataclass, Base, UtilMixin, kw_only=True):
         passive_deletes=True,
     )
     og: Mapped[list[OpenGraph]] = relationship(
-        lazy='selectin',
+        lazy="selectin",
         default_factory=list,
-        cascade='all, delete',
+        cascade="all, delete",
         passive_deletes=True,
     )
     reply: Mapped[Reply | None] = relationship(

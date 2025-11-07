@@ -79,5 +79,7 @@ class OpenGraphPreviewWidget(Gtk.Box):
         self._menu_popover.popup()
 
     def _on_close_clicked(self, _button: Gtk.Button) -> None:
-        self.get_parent().remove(self)
+        parent = self.get_parent()
+        assert isinstance(parent, Gtk.Box)
+        parent.remove(self)
         app.storage.archive.remove_og(self._pk)
