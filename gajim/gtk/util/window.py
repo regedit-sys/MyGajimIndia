@@ -171,27 +171,22 @@ def drag_window(
     x: float,
     y: float,
 ) -> None:
-    widget = source_widget.pick(x, y, Gtk.PickFlags.DEFAULT)
-    if widget is None:
-        return
+    widget = source_widget.pick(x, y, Gtk.PickFlags.NON_TARGETABLE)
 
-    if not isinstance(widget, target_widget):
+    if widget is not None and not isinstance(widget, (target_widget | Gtk.Label)):
         gesture.set_state(Gtk.EventSequenceState.DENIED)
         return
 
-    surface = app.window.get_surface()
-    if surface is None:
-        return
-
     event = gesture.get_last_event()
-    if not event:
+    if event is None:
         return
 
     device = event.get_device()
     if device is None:
         return
 
-    if isinstance(surface, Gdk.Toplevel):
+    surface = app.window.get_surface()
+    if surface is not None and isinstance(surface, Gdk.Toplevel):
         surface.begin_move(
             device=device,
             button=gesture.get_current_button(),
