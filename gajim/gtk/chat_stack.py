@@ -131,7 +131,9 @@ class ChatStack(Gtk.Stack, EventHelper, SignalManager):
         self._connect(controller, "key-pressed", self._on_key_pressed)
         self.add_controller(controller)
 
-        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        drag = Gtk.GestureDrag(
+            button=Gdk.BUTTON_PRIMARY, propagation_phase=Gtk.PropagationPhase.TARGET
+        )
         self._connect(drag, "drag-begin", partial(drag_window, self, Gtk.Stack))
         self.add_controller(drag)
 
