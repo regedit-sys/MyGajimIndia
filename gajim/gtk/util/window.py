@@ -164,6 +164,43 @@ def get_app_windows(account: str) -> list[Gtk.Window]:
     return windows
 
 
+def drag_window(
+    source_widget: Gtk.Widget,
+    target_widget: Any[Gtk.Widget],
+    gesture: Gtk.GestureDrag,
+    x: float,
+    y: float,
+) -> None:
+    widget = source_widget.pick(x, y, Gtk.PickFlags.DEFAULT)
+    if widget is None:
+        return
+
+    if not isinstance(widget, target_widget):
+        gesture.set_state(Gtk.EventSequenceState.DENIED)
+        return
+
+    surface = app.window.get_surface()
+    if surface is None:
+        return
+
+    event = gesture.get_last_event()
+    if not event:
+        return
+
+    device = event.get_device()
+    if device is None:
+        return
+
+    if isinstance(surface, Gdk.Toplevel):
+        surface.begin_move(
+            device=device,
+            button=gesture.get_current_button(),
+            x=x,
+            y=y,
+            timestamp=event.get_time(),
+        )
+
+
 @overload
 def get_app_window(
     name: Literal["AccountWizard"],

@@ -6,6 +6,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from functools import partial
+
 from gi.repository import Gdk
 from gi.repository import GLib
 from gi.repository import GObject
@@ -24,12 +26,14 @@ from gajim.gtk.chat_page import ChatPage
 from gajim.gtk.sidebar_listbox import SideBarListBox
 from gajim.gtk.sidebar_listbox import SideBarListBoxRow
 from gajim.gtk.status_selector import StatusSelectorPopover
+from gajim.gtk.util.classes import SignalManager
 from gajim.gtk.util.misc import get_ui_string
+from gajim.gtk.util.window import drag_window
 from gajim.gtk.workspace_listbox import WorkspaceListBox
 
 
 @Gtk.Template(string=get_ui_string("app_side_bar.ui"))
-class AppSideBar(Gtk.Box, EventHelper):
+class AppSideBar(Gtk.Box, EventHelper, SignalManager):
     __gtype_name__ = "AppSideBar"
 
     _top_listbox: SideBarListBox = Gtk.Template.Child()
@@ -42,6 +46,7 @@ class AppSideBar(Gtk.Box, EventHelper):
     def __init__(self) -> None:
         Gtk.Box.__init__(self)
         EventHelper.__init__(self)
+        SignalManager.__init__(self)
 
         self._account_popover = AccountPopover()
         self._account_popover.set_parent(self._account_row)
@@ -50,6 +55,10 @@ class AppSideBar(Gtk.Box, EventHelper):
         self._status_popover = StatusSelectorPopover()
         self._status_popover.set_parent(self._account_row)
         self._status_popover.connect("clicked", self._on_status_clicked)
+
+        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        self._connect(drag, "drag-begin", partial(drag_window, self, Gtk.Viewport))
+        self.add_controller(drag)
 
         accounts = app.settings.get_active_accounts()
         for account in reversed(accounts):
