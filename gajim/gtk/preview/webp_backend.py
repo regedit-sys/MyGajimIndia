@@ -208,10 +208,6 @@ class WebPBackend(GObject.Object, SignalManager):
             self._pipeline_setup_failed = True
             return GLib.SOURCE_REMOVE
         else:
-            # Delay playback to avoid blank image, when hiding the static image,
-            # before showing the first frame of the animation
-            duration_first_frame = self._frames[0][1]
-            self._static_to_animation_delay = duration_first_frame
             self.emit("pipeline-changed", True)
 
         return GLib.SOURCE_REMOVE
