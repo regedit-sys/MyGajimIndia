@@ -206,10 +206,10 @@ class WebPBackend(GObject.Object, SignalManager):
         except Exception as error:
             log.exception("Extracting frames failed for: %s %s", self._orig_path, error)
             self._pipeline_setup_failed = True
+            self.emit("pipeline-changed", False)
             return GLib.SOURCE_REMOVE
-        else:
-            self.emit("pipeline-changed", True)
 
+        self.emit("pipeline-changed", True)
         return GLib.SOURCE_REMOVE
 
     def _push_frame(self):
