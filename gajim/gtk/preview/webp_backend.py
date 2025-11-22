@@ -43,6 +43,7 @@ class WebPBackend(GObject.Object, SignalManager):
 
         self._orig_path = orig_path
 
+        self._creating_pipeline = False
         self._pipeline_is_setup = False
         self._pipeline_setup_failed = False
 
@@ -110,15 +111,18 @@ class WebPBackend(GObject.Object, SignalManager):
         self.emit("playback-changed", False)
 
     def setup_pipeline(self) -> None:
-        if self._pipeline_is_setup:
+        if (
+            self._creating_pipeline
+            or self._pipeline_is_setup
+            or self._pipeline_setup_failed
+        ):
             return
 
+        self._creating_pipeline = True
         self._current_frame = 1
         self._loop_counter = 0
         self._do_stop = True
-        self._pipeline_is_setup = True
 
-        self._pipeline_is_setup = True
         self._pipeline = Gst.Pipeline.new()
         self._src = Gst.ElementFactory.make("appsrc")
         self._webpdec = Gst.ElementFactory.make("webpdec")
@@ -210,6 +214,7 @@ class WebPBackend(GObject.Object, SignalManager):
             return GLib.SOURCE_REMOVE
 
         self.emit("pipeline-changed", True)
+        self._pipeline_is_setup = True
         return GLib.SOURCE_REMOVE
 
     def _push_frame(self):
