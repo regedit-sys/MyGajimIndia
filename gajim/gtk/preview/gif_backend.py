@@ -6,7 +6,6 @@ from __future__ import annotations
 
 import typing
 
-import sys
 from pathlib import Path
 
 from gi.repository import GObject
@@ -42,13 +41,11 @@ class GifBackend(GObject.Object, SignalManager):
 
         self._pipeline_is_setup = False
         self._pipeline_setup_failed = False
-        self._gpu_decoding_available = False
 
         self._paintable = None
         self._pipeline_elements = []
         self._pipeline = None
         self._src = None
-        self._vapostproc = None
         self._decodebin = None
         self._bus = None
 
@@ -97,69 +94,35 @@ class GifBackend(GObject.Object, SignalManager):
         self._pipeline = Gst.Pipeline.new()
         self._src = Gst.ElementFactory.make("filesrc")
         self._decodebin = Gst.ElementFactory.make("decodebin")
+        self._glupload = Gst.ElementFactory.make("glupload")
+        self._glcolorconvert = Gst.ElementFactory.make("glcolorconvert")
         self._queue = Gst.ElementFactory.make("queue")
         self._sink = Gst.ElementFactory.make("gtk4paintablesink")
 
         assert self._src is not None
         assert self._decodebin is not None
+        assert self._glupload is not None
+        assert self._glcolorconvert is not None
         assert self._queue is not None
         assert self._sink is not None
 
-        if (
-            sys.platform == "linux"
-            and Gst.ElementFactory.make("vapostproc") is not None
-        ):
-            self._gpu_decoding_available = True
+        self._pipeline_elements = [
+            self._src,
+            self._decodebin,
+            self._glupload,
+            self._glcolorconvert,
+            self._queue,
+            self._sink,
+        ]
 
-        if self._gpu_decoding_available:
-            self._vapostproc = Gst.ElementFactory.make("vapostproc")
-            self._glupload = Gst.ElementFactory.make("glupload")
-            self._glcolorconvert = Gst.ElementFactory.make("glcolorconvert")
-            self._pipeline_elements = [
-                self._src,
-                self._decodebin,
-                self._vapostproc,
-                self._glupload,
-                self._glcolorconvert,
-                self._queue,
-                self._sink,
-            ]
-            for elem in self._pipeline_elements:
-                if elem is None:
-                    log.error("Could not set up pipeline for GIF preview")
-                    self._pipeline_setup_failed = True
-                    self.emit("pipeline-changed", False)
-                    return
-                self._pipeline.add(elem)
-            assert self._vapostproc is not None
-            assert self._glupload is not None
-            assert self._glcolorconvert is not None
-            self._src.link(self._decodebin)
-            self._connect(self._decodebin, "pad-added", self._on_pad_added)
-            self._vapostproc.link(self._glupload)
-            self._glupload.link(self._glcolorconvert)
-            self._glcolorconvert.link(self._queue)
-            self._queue.link(self._sink)
-        else:
-            self._videoconvert = Gst.ElementFactory.make("videoconvert")
-            self._pipeline_elements = [
-                self._src,
-                self._decodebin,
-                self._videoconvert,
-                self._queue,
-                self._sink,
-            ]
-            for elem in self._pipeline_elements:
-                if elem is None:
-                    log.error("Could not set up pipeline for GIF preview")
-                    self._pipeline_setup_failed = True
-                    self.emit("pipeline-changed", False)
-                    return
-                self._pipeline.add(elem)
-            assert self._videoconvert is not None
-            self._src.link(self._decodebin)
-            self._connect(self._decodebin, "pad-added", self._on_pad_added)
-            self._videoconvert.link(self._sink)
+        for elem in self._pipeline_elements:
+            self._pipeline.add(elem)
+
+        self._src.link(self._decodebin)
+        self._connect(self._decodebin, "pad-added", self._on_pad_added)
+        self._glupload.link(self._glcolorconvert)
+        self._glcolorconvert.link(self._queue)
+        self._queue.link(self._sink)
 
         self._src.set_property("location", str(self._orig_path))
         self._bus = self._pipeline.get_bus()
@@ -167,6 +130,7 @@ class GifBackend(GObject.Object, SignalManager):
         assert self._bus is not None
         self._connect(self._bus, "message::eos", self._on_eos)
         self._connect(self._bus, "message::state-changed", self._on_state_changed)
+
         assert self._sink is not None
         self._paintable = self._sink.get_property("paintable")
         self.emit("pipeline-changed", True)
@@ -177,14 +141,9 @@ class GifBackend(GObject.Object, SignalManager):
         if caps is None:
             return
 
-        if self._gpu_decoding_available:
-            log.debug("Link decodebin with vapostproc")
-            assert self._vapostproc is not None
-            sink_pad = self._vapostproc.get_static_pad("sink")
-        else:
-            log.debug("Link decodebin with videoconvert")
-            assert self._videoconvert is not None
-            sink_pad = self._videoconvert.get_static_pad("sink")
+        log.debug("Link decodebin with glupload")
+        assert self._glupload is not None
+        sink_pad = self._glupload.get_static_pad("sink")
         assert sink_pad is not None
         if not sink_pad.is_linked():
             pad.link(sink_pad)
@@ -211,14 +170,10 @@ class GifBackend(GObject.Object, SignalManager):
         if self._decodebin is not None:
             self._disconnect_object(self._decodebin)
 
-        if self._vapostproc is not None:
-            self._disconnect_object(self._vapostproc)
-
         if self._pipeline is not None:
             for elem in self._pipeline_elements:
-                if elem is not None:
-                    self._pipeline.remove(elem)
-                    elem.run_dispose()
+                self._pipeline.remove(elem)
+                elem.run_dispose()
             self._pipeline.run_dispose()
             self._pipeline = None
 
