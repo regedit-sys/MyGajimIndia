@@ -2,8 +2,9 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
   <template class="OpenGraphPreviewWidget" parent="GtkBox">
-    <property name="spacing">12</property>
     <property name="orientation">horizontal</property>
+    <property name="halign">start</property>
+    <property name="spacing">12</property>
     <child>
       <object class="GtkBox" id="_content_box">
         <property name="hexpand">true</property>
@@ -20,7 +21,6 @@
         <child>
           <object class="GtkBox">
             <property name="orientation">vertical</property>
-            <property name="valign">center</property>
             <child>
               <object class="GtkLabel" id="_title_label">
                 <property name="halign">start</property>
@@ -34,6 +34,7 @@
               <object class="GtkLabel" id="_description_label">
                 <property name="halign">start</property>
                 <property name="ellipsize">end</property>
+                <property name="max-width-chars">42</property>
                 <property name="lines">3</property>
                 <style>
                   <class name="dimmed"/>
