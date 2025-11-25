@@ -232,6 +232,9 @@ class Contacts(BaseModule):
             return contact.get_resource_if_exists(jid.resource)
         return contact
 
+    def get_contacts(self) -> dict[JID, BareContact | GroupchatContact]:
+        return self._contacts
+
     def get_contacts_with_domain(self,
                                  domain: str
                                  ) -> list[BareContact | GroupchatContact]:
