@@ -232,10 +232,10 @@ class ChatsGroup(GajimPreferencesGroup):
             ),
             Setting(
                 SettingKind.SWITCH,
-                _("Enable link previews"),
+                _("Show Link Preview"),
                 SettingType.CONFIG,
                 "enable_link_preview_default",
-                desc=_("Display sender-generated link previews"),
+                desc=_("Show a preview for links (if available)"),
                 callback=redraw_message_rows,
             ),
         ]
@@ -320,10 +320,10 @@ class GroupChatsGroup(GajimPreferencesGroup):
             ),
             Setting(
                 SettingKind.SWITCH,
-                _("Enable link previews"),
+                _("Show Link Preview"),
                 SettingType.CONFIG,
                 "gc_enable_link_preview_default",
-                desc=_("Display sender-generated link previews"),
+                desc=_("Show a preview for links (if available)"),
                 callback=redraw_message_rows,
             ),
         ]

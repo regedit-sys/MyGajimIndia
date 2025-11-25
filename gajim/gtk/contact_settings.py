@@ -42,10 +42,10 @@ class ContactSettings(SettingsBox):
             ),
             Setting(
                 SettingKind.SWITCH,
-                _("Enable link previews"),
+                _("Show Link Preview"),
                 SettingType.CONTACT,
                 "enable_link_preview",
-                desc=_("Display link previews sent by this contact"),
+                desc=_("Show a preview for links (if available)"),
                 callback=redraw_message_rows,
             ),
         ]

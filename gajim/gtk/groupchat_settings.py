@@ -69,10 +69,10 @@ class GroupChatSettings(SettingsBox):
             ),
             Setting(
                 SettingKind.SWITCH,
-                _("Enable link previews"),
+                _("Show Link Preview"),
                 SettingType.GROUP_CHAT,
                 "enable_link_preview",
-                desc=_("Display link previews sent in this groupchat"),
+                desc=_("Show a preview for links (if available)"),
                 callback=redraw_message_rows,
             ),
         ]
