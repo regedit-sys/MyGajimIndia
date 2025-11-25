@@ -11,6 +11,7 @@ from gajim.gtk.const import Setting
 from gajim.gtk.const import SettingKind
 from gajim.gtk.const import SettingType
 from gajim.gtk.settings import SettingsBox
+from gajim.gtk.util.misc import redraw_message_rows
 
 
 class ContactSettings(SettingsBox):
@@ -38,6 +39,14 @@ class ContactSettings(SettingsBox):
                 SettingType.CONTACT,
                 "send_marker",
                 desc=_("Send and receive read receipts"),
+            ),
+            Setting(
+                SettingKind.SWITCH,
+                _("Show Link Preview"),
+                SettingType.CONTACT,
+                "enable_link_preview",
+                desc=_("Show a preview for links (if available)"),
+                callback=redraw_message_rows,
             ),
         ]
 

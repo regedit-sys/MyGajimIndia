@@ -12,6 +12,7 @@ from gajim.gtk.const import Setting
 from gajim.gtk.const import SettingKind
 from gajim.gtk.const import SettingType
 from gajim.gtk.settings import SettingsBox
+from gajim.gtk.util.misc import redraw_message_rows
 
 
 class GroupChatSettings(SettingsBox):
@@ -65,6 +66,14 @@ class GroupChatSettings(SettingsBox):
                 SettingType.GROUP_CHAT,
                 "sync_threshold",
                 props={"data": THRESHOLD_OPTIONS},
+            ),
+            Setting(
+                SettingKind.SWITCH,
+                _("Show Link Preview"),
+                SettingType.GROUP_CHAT,
+                "enable_link_preview",
+                desc=_("Show a preview for links (if available)"),
+                callback=redraw_message_rows,
             ),
         ]
 
