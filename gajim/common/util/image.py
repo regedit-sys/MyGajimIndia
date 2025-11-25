@@ -142,7 +142,8 @@ def image_size(image_path: Path) -> tuple[int, int]:
 
 def is_webp_animated(image_path: Path) -> bool:
     with Image.open(image_path) as image:
-        return getattr(image, "is_animated", False) and image.n_frames > 1
+        n_frames: int = getattr(image, "n_frames", 1)
+        return getattr(image, "is_animated", False) and n_frames > 1
 
 
 def is_gif_animated(

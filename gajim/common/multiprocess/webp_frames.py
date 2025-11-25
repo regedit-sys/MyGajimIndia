@@ -14,7 +14,7 @@ from PIL import Image
 def extract_webp_frames(webp_path: Path) -> list[tuple[bytes, int]]:
     with Image.open(webp_path) as pil_img:
         frames: list[tuple[bytes, int]] = []
-        n_frames = pil_img.n_frames
+        n_frames: int = getattr(pil_img, "n_frames", 1)
 
         for i in range(n_frames):
             pil_img.seek(i)
