@@ -7,6 +7,7 @@ from __future__ import annotations
 import logging
 import sys
 import uuid
+from functools import partial
 
 from gi.repository import Gdk
 from gi.repository import Gio
@@ -47,6 +48,7 @@ from gajim.gtk.message_actions_box import MessageActionsBox
 from gajim.gtk.message_input import MessageInputTextView
 from gajim.gtk.util.classes import SignalManager
 from gajim.gtk.util.misc import allow_send_message
+from gajim.gtk.util.window import drag_window
 from gajim.gtk.util.window import open_window
 
 log = logging.getLogger("gajim.gtk.chatstack")
@@ -128,6 +130,12 @@ class ChatStack(Gtk.Stack, EventHelper, SignalManager):
         controller = Gtk.EventControllerKey()
         self._connect(controller, "key-pressed", self._on_key_pressed)
         self.add_controller(controller)
+
+        drag = Gtk.GestureDrag(
+            button=Gdk.BUTTON_PRIMARY, propagation_phase=Gtk.PropagationPhase.TARGET
+        )
+        self._connect(drag, "drag-begin", partial(drag_window, self, Gtk.Stack))
+        self.add_controller(drag)
 
         self.add_named(overlay, "controls")
 

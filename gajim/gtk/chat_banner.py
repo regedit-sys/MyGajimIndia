@@ -6,6 +6,9 @@ from __future__ import annotations
 
 from typing import Any
 
+from functools import partial
+
+from gi.repository import Gdk
 from gi.repository import GLib
 from gi.repository import Gtk
 
@@ -36,6 +39,7 @@ from gajim.gtk.menus import get_self_contact_menu
 from gajim.gtk.menus import get_singlechat_menu
 from gajim.gtk.util.classes import SignalManager
 from gajim.gtk.util.misc import get_ui_string
+from gajim.gtk.util.window import drag_window
 from gajim.gtk.widgets import AccountBadge
 
 
@@ -92,9 +96,16 @@ class ChatBanner(Gtk.Box, EventHelper, SignalManager):
         )
         self._chat_menu_button.set_create_popup_func(self._set_chat_menu)
 
+        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        self._connect(drag, "drag-begin", partial(drag_window, self, Gtk.Box))
+        self.add_controller(drag)
+
         app.settings.connect_signal(
             "hide_groupchat_occupants_list", self._set_toggle_roster_button_icon
         )
+
+    def do_unroot(self):
+        self._disconnect_all()
 
     def clear(self) -> None:
         self._disconnect_signals()

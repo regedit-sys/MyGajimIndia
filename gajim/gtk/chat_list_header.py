@@ -6,15 +6,20 @@ from __future__ import annotations
 
 from typing import Literal
 
+from functools import partial
+
+from gi.repository import Gdk
 from gi.repository import Gtk
 
 from gajim.gtk.chat_filter import ChatFilter
 from gajim.gtk.menus import get_start_chat_button_menu
+from gajim.gtk.util.classes import SignalManager
 from gajim.gtk.util.misc import get_ui_string
+from gajim.gtk.util.window import drag_window
 
 
 @Gtk.Template(string=get_ui_string("chat_list_header.ui"))
-class ChatListHeader(Gtk.Grid):
+class ChatListHeader(Gtk.Grid, SignalManager):
     __gtype_name__ = "ChatListHeader"
 
     _header_bar_label: Gtk.Label = Gtk.Template.Child()
@@ -25,8 +30,13 @@ class ChatListHeader(Gtk.Grid):
 
     def __init__(self):
         Gtk.Grid.__init__(self)
+        SignalManager.__init__(self)
 
         self._start_chat_menu_button.set_menu_model(get_start_chat_button_menu())
+
+        drag = Gtk.GestureDrag(button=Gdk.BUTTON_PRIMARY)
+        self._connect(drag, "drag-begin", partial(drag_window, self, Gtk.Box))
+        self.add_controller(drag)
 
     def get_chat_filter(self) -> ChatFilter:
         return self._chat_filter
